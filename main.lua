@@ -81,7 +81,8 @@ local function onInventoryEvent(event)
     xpcall(function()
         local triggerInv = event and event.inv or nil
         tracker:recalculate(triggerInv)
-        if not tracker.boardSyncedLive then
+        if not tracker.boardSyncedLive or tracker._needsCollectorSync then
+            tracker._needsCollectorSync = false
             tracker:syncCollectionsDoneStatus()
         end
         if window.overlay and window.overlay.onInventoryChanged then

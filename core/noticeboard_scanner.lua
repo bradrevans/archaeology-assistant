@@ -76,7 +76,8 @@ local function syncSingleCollection(tracker, col, varpSynced, allowAchReqs, stat
         local compVal = vpComp and vpComp.value
         if type(compVal) == "number" and compVal > 0 then
             local prev = tracker.completedCollections[col.name] or 0
-            if compVal > prev then
+            local completedNow = (compVal > prev)
+            if completedNow then
                 tracker.completedCollections[col.name] = compVal
                 state.completedChanged = true
                 state.syncedCount = state.syncedCount + 1
@@ -84,7 +85,7 @@ local function syncSingleCollection(tracker, col, varpSynced, allowAchReqs, stat
                     tracker:onCollectionCompleted(col.name)
                 end
             end
-            if not col.isRepeatable and tracker.submittedArtefacts and tracker.submittedArtefacts[col.name] then
+            if (completedNow or not col.isRepeatable) and tracker.submittedArtefacts and tracker.submittedArtefacts[col.name] then
                 tracker.submittedArtefacts[col.name] = nil
                 state.submittedChanged = true
             end
