@@ -6,6 +6,7 @@ local Utils = require("core/utils")
 local Theme = require("ui/theme")
 local Widgets = require("ui/widgets")
 local Collections = require("data/collections")
+local Artefacts = require("data/artefacts")
 
 local Tooltip = {}
 Tooltip.__index = Tooltip
@@ -34,7 +35,7 @@ local function getDetailLineColour(text)
         return Theme.COL_GOLD
     elseif string.find(text, ": Damaged") then
         return Theme.COL_AMBER
-    elseif string.find(text, ": Missing") then
+    elseif string.find(text, ": Missing") or string.find(text, "Level Requirement:") then
         return Theme.COL_RED
     elseif string.find(text, "Required Artefacts") then
         return Theme.COL_GOLD
@@ -379,11 +380,29 @@ function Tooltip.buildCollectionRowTooltip(tracker, item)
         statusStr = statusStr .. " [Completed]"
     end
 
+    local playerLvl = (tracker and tracker.getPlayerArchLevel and tracker:getPlayerArchLevel()) or 120
+    local colMaxLvl = col.level or 1
+    local canCompleteByLevel = (colMaxLvl <= playerLvl)
+    local gatherableCount = 0
+    for _, a in ipairs(prog.artefacts or {}) do
+        local artDef = Artefacts and Artefacts.findRestoredByName and Artefacts.findRestoredByName(a.name)
+        if not artDef or (artDef.level or 1) <= playerLvl then
+            gatherableCount = gatherableCount + 1
+        end
+    end
+
     local sub = string.format("Collector: %s | %s", col.collector, statusStr)
+    if not canCompleteByLevel then
+        sub = string.format("%s | Can gather %d/%d (Lv %d to finish)", sub, gatherableCount, prog.totalCount or 0, colMaxLvl)
+    end
 
     local details = {}
     local colLoc = col.location or (Collections and Collections.getCollectorLocation and Collections.getCollectorLocation(col.collector)) or "Archaeology Guild"
     table.insert(details, string.format("Hand-In Location: %s", colLoc))
+    if not canCompleteByLevel then
+        table.insert(details, string.format("Level Status: Partial (%d/%d artefacts gatherable at Lv %d; Lv %d required to complete)",
+            gatherableCount, prog.totalCount or 0, playerLvl, colMaxLvl))
+    end
     table.insert(details, string.format("Collection Status: %s", statusStr))
 
     if isMultiTarget then
@@ -425,6 +444,10 @@ function Tooltip.buildCollectionRowTooltip(tracker, item)
     table.insert(details, string.format("Required Artefacts (%d):", prog.totalCount))
 
     for _, a in ipairs(prog.artefacts or {}) do
+        local artDef = (Artefacts and Artefacts.findRestoredByName and Artefacts.findRestoredByName(a.name))
+            or (Artefacts and Artefacts.findByName and Artefacts.findByName(a.name))
+        local reqArtLvl = (artDef and artDef.level) or 1
+        local lvlLockTag = (reqArtLvl > playerLvl) and string.format(" [Locked - Need Lv %d]", reqArtLvl) or ""
         local totalOwned = (a.damagedCount or 0) + (a.restoredCount or 0)
         local locParts = {}
         if (a.bagRestored or 0) > 0 then table.insert(locParts, string.format("%d restored bag", a.bagRestored)) end
@@ -442,13 +465,13 @@ function Tooltip.buildCollectionRowTooltip(tracker, item)
             local subTag = a.isSubmitted and " [1 turned in]" or ""
 
             if stillNeed == 0 then
-                table.insert(details, string.format("  • %s: %d owned%s%s -> Target met!", a.name, totalOwned, subTag, breakdown))
+                table.insert(details, string.format("  • %s%s: %d owned%s%s -> Target met!", a.name, lvlLockTag, totalOwned, subTag, breakdown))
             else
-                table.insert(details, string.format("  • %s: %d owned%s%s -> Need %d more", a.name, totalOwned, subTag, breakdown, stillNeed))
+                table.insert(details, string.format("  • %s%s: %d owned%s%s -> Need %d more", a.name, lvlLockTag, totalOwned, subTag, breakdown, stillNeed))
             end
         else
             if a.isSubmitted then
-                table.insert(details, string.format("  %s: Handed in to collector%s", a.name, breakdown))
+                table.insert(details, string.format("  %s%s: Handed in to collector%s", a.name, lvlLockTag, breakdown))
             elseif a.restoredCount and a.restoredCount > 0 then
                 local locStr
                 if (a.bagRestored or 0) > 0 and (a.bankRestored or 0) > 0 then
@@ -458,16 +481,16 @@ function Tooltip.buildCollectionRowTooltip(tracker, item)
                 else
                     locStr = string.format("%d in Bank", a.bankRestored or a.restoredCount)
                 end
-                table.insert(details, string.format("  %s: Restored (%s)", a.name, locStr))
+                table.insert(details, string.format("  %s%s: Restored (%s)", a.name, lvlLockTag, locStr))
             elseif a.damagedCount and a.damagedCount > 0 then
                 local parts = {}
                 if (a.bagDamaged or 0) > 0 then table.insert(parts, string.format("%d in Bag", a.bagDamaged)) end
                 if (a.bankDamaged or 0) > 0 then table.insert(parts, string.format("%d in Bank", a.bankDamaged)) end
                 if (a.benchDamaged or 0) > 0 then table.insert(parts, string.format("%d in Workbench", a.benchDamaged)) end
                 local locStr = (#parts > 0) and table.concat(parts, ", ") or string.format("%d in Bank", a.damagedCount)
-                table.insert(details, string.format("  %s: Damaged (%s)", a.name, locStr))
+                table.insert(details, string.format("  %s%s: Damaged (%s)", a.name, lvlLockTag, locStr))
             else
-                table.insert(details, string.format("  %s: Missing", a.name))
+                table.insert(details, string.format("  %s%s: Missing", a.name, lvlLockTag))
             end
         end
     end
@@ -534,10 +557,15 @@ function Tooltip.buildArtefactRowTooltip(tracker, item)
         end
         detail = string.format("Materials (%dx): %s", mult, table.concat(reqParts, ", "))
     end
+    local playerLvl = (tracker and tracker.getPlayerArchLevel and tracker:getPlayerArchLevel()) or 120
+    local artLvl = art.level or 1
+    local lvlWarnLine = (artLvl > playerLvl)
+        and string.format("\nLevel Requirement: Lv %d required (Your Lv %d - Cannot gather yet)", artLvl, playerLvl)
+        or ""
     if item.colNames and #item.colNames > 0 then
-        detail = string.format("Status: %s\nTargeted by: %s\n%s", statusStr, table.concat(item.colNames, ", "), detail)
+        detail = string.format("Status: %s%s\nTargeted by: %s\n%s", statusStr, lvlWarnLine, table.concat(item.colNames, ", "), detail)
     else
-        detail = string.format("Status: %s\n%s", statusStr, detail)
+        detail = string.format("Status: %s%s\n%s", statusStr, lvlWarnLine, detail)
     end
     return title, sub, detail, Theme.COL_GOLD, objId
 end

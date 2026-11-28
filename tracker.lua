@@ -51,14 +51,21 @@ function Tracker:loadPersistedState()
     self.srcWorkbench = DB.getBool("arch_src_workbench", true)
     self.srcBob       = DB.getBool("arch_src_bob", true)
 
-    -- Level requirement filtering (defaults to Level Met)
-    if self.activeAccountKey and DB.get("arch_filter_by_level_init", nil) == nil then
-        self.filterByLevel = true
+    -- Level requirement filtering ("partial" = can gather >=1 artefact [default], "complete" = full collection level met, "all" = show all)
+    local savedLevelMode = DB.get("arch_level_filter_mode", nil)
+    if savedLevelMode == "partial" or savedLevelMode == "complete" or savedLevelMode == "all" then
+        self.levelFilterMode = savedLevelMode
+    elseif self.activeAccountKey and DB.get("arch_filter_by_level_init", nil) == nil then
+        self.levelFilterMode = "partial"
+        DB.set("arch_level_filter_mode", "partial")
         DB.setBool("arch_filter_by_level", true)
         DB.set("arch_filter_by_level_init", 1)
     else
-        self.filterByLevel = DB.getBool("arch_filter_by_level", true)
+        local legacyBool = DB.getBool("arch_filter_by_level", true)
+        self.levelFilterMode = legacyBool and "partial" or "all"
+        DB.set("arch_level_filter_mode", self.levelFilterMode)
     end
+    self.filterByLevel = (self.levelFilterMode ~= "all")
     self.playerArchLevel = tonumber(DB.get("arch_player_level", 0)) or 0
 
     self.excludedArtefacts    = DB.deserializeCountMap(DB.get("arch_excluded_artefacts", ""))
@@ -298,25 +305,43 @@ function Tracker:isSourceEnabled(sourceName)
     return true
 end
 
-function Tracker:toggleFilterByLevel()
-    self.filterByLevel = not self.filterByLevel
+function Tracker:setLevelFilterMode(modeId)
+    if modeId ~= "partial" and modeId ~= "complete" and modeId ~= "all" then
+        modeId = "partial"
+    end
+    self.levelFilterMode = modeId
+    self.filterByLevel = (modeId ~= "all")
+    DB.set("arch_level_filter_mode", modeId)
     DB.setBool("arch_filter_by_level", self.filterByLevel)
     return self:recalculate()
+end
+
+function Tracker:toggleFilterByLevel()
+    local nextMode = (self.levelFilterMode == "partial" and "complete")
+        or (self.levelFilterMode == "complete" and "all")
+        or "partial"
+    return self:setLevelFilterMode(nextMode)
 end
 
 function Tracker:detectPlayerArchLevel()
     local detected = nil
     local saved = tonumber(DB.get("arch_player_level", 0)) or 0
+    local inGame = false
 
     -- 1. Direct RS3 Engine native player skill level API
     pcall(function()
         if Player and Player.GetLevelGameplay then
+            if Player.GetEntity and Player.GetEntity() then
+                inGame = true
+            elseif PlayerList and PlayerList.Self and PlayerList.Self() then
+                inGame = true
+            end
             local archSkill = (SkillType and (SkillType.ARCHAEOLOGY or SkillType.Archaeology))
                 or (SkillType and SkillType.FromID and SkillType.FromID(27))
                 or 27
             local lvl = Player.GetLevelGameplay(archSkill)
             if type(lvl) == "number" and lvl >= 1 and lvl <= 120 then
-                if lvl > 1 or saved <= 1 then
+                if lvl > 1 or saved <= 1 or inGame then
                     detected = lvl
                 else
                     -- Ignore transient level 1 during lobby/login when a higher level is already saved
@@ -329,7 +354,7 @@ function Tracker:detectPlayerArchLevel()
     if detected and detected >= 1 and detected <= 120 then
         if self.playerArchLevel ~= detected then
             self.playerArchLevel = detected
-            if detected > 1 or saved <= 1 then
+            if detected > 1 or saved <= 1 or inGame then
                 DB.set("arch_player_level", detected)
             end
             print(string.format("[Archaeology Assistant] Synced player Archaeology level: %d", detected))
@@ -1372,7 +1397,12 @@ function Tracker:getCollectionsForDisplay(filterMode)
         local include = true
         local playerLvl = self:getPlayerArchLevel()
 
-        if self.filterByLevel and (col.level or 1) > playerLvl then
+        local lvlMode = self.levelFilterMode or (self.filterByLevel and "partial" or "all")
+        local minColLvl = col.minLevel or col.level or 1
+        local maxColLvl = col.level or 1
+        if lvlMode == "partial" and minColLvl > playerLvl then
+            include = false
+        elseif lvlMode == "complete" and maxColLvl > playerLvl then
             include = false
         elseif filterMode == "incomplete" then
             include = not progress.isCompleted
@@ -2191,7 +2221,7 @@ function Tracker:recalculate(triggerInvType)
             end
 
             if keep and (info.isTargetedCol or rawCount > 0 or minTarget > 0 or ownedRestored > 0)
-                and (not self.filterByLevel or (art.level or 1) <= playerLvl) then
+                and (self.levelFilterMode ~= "complete" or (art.level or 1) <= playerLvl) then
                 uniqueArtefacts = uniqueArtefacts + 1
                 local isExcluded     = (self.excludedArtefacts[art.damagedName] ~= nil)
                 local defaultQty     = resolveDefaultArtefactQty(self, art, info, rawCount, minTarget)

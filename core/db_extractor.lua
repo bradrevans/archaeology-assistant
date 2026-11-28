@@ -457,6 +457,7 @@ function DBExtractor.syncAll(Materials, Artefacts, Collections, Hotspots)
         local artNames = {}
         local artObjConfigs = {}
         local maxArtLvl = 1
+        local minArtLvl = nil
         for _, artObj in ipairs(getCol(colRow, 14)) do
             local aId, aName = safeObjInfo(artObj)
             if aName and aName ~= "" then
@@ -466,11 +467,17 @@ function DBExtractor.syncAll(Materials, Artefacts, Collections, Hotspots)
                     artObjConfigs[aName] = aCfg
                 end
                 local artDef = (aId and Artefacts.findById(aId)) or Artefacts.findRestoredByName(aName)
-                if artDef and artDef.level and artDef.level > maxArtLvl then
-                    maxArtLvl = artDef.level
+                if artDef and artDef.level then
+                    if artDef.level > maxArtLvl then
+                        maxArtLvl = artDef.level
+                    end
+                    if not minArtLvl or artDef.level < minArtLvl then
+                        minArtLvl = artDef.level
+                    end
                 end
             end
         end
+        minArtLvl = minArtLvl or maxArtLvl
 
         local colCfgName = nil
         pcall(function() colCfgName = colRow.configName end)
@@ -497,6 +504,7 @@ function DBExtractor.syncAll(Materials, Artefacts, Collections, Hotspots)
             if maxArtLvl > 1 and (not col.level or col.level <= 1) then
                 col.level = maxArtLvl
             end
+            col.minLevel = minArtLvl
         else
             local extra = Collections.EXTRAS and (Collections.EXTRAS[colName] or Collections.EXTRAS[Utils.normalizeName(colName)])
             table.insert(Collections.LIST, {
@@ -505,6 +513,7 @@ function DBExtractor.syncAll(Materials, Artefacts, Collections, Hotspots)
                 configName      = colCfgName,
                 artObjConfigs   = artObjConfigs,
                 level           = maxArtLvl,
+                minLevel        = minArtLvl,
                 collector       = resolvedCollector,
                 oneTimeReward   = oneTimeNote or "",
                 recurringReward = recurringText or "",

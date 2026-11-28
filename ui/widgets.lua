@@ -155,6 +155,7 @@ function Widgets.createToolbarButton(parent, label, tooltipText, toggleable, onC
         local btn = pui.SimpleButton.new(parent, tostring(label or ""), function()
             if onClick then onClick() end
         end, {
+            categoryID = "auto",
             x = 0,
             y = 6,
             width = btnW,

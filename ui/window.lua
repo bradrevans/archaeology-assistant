@@ -57,6 +57,12 @@ local MAT_FILTER_MODES = {
     { id = "actionable", label = "Show: Short / Bank / BoB", menuLabel = "Short / Bank / BoB", tooltip = "Show materials you are short of or still need to withdraw from your Bank / BoB." }
 }
 
+local LEVEL_FILTER_MODES = {
+    { id = "partial",  label = "Level: Can Start",    menuLabel = "Can Start (Partial)", tooltip = "Show collections where you have the level to gather at least one artefact (default)." },
+    { id = "complete", label = "Level: Can Complete", menuLabel = "Can Complete",        tooltip = "Show only collections where you meet the level to gather every artefact and finish." },
+    { id = "all",      label = "Level: Show All",     menuLabel = "Show All",            tooltip = "Show all Archaeology collections regardless of your current Archaeology level." }
+}
+
 local COL_TARGET_ACTIONS = {
     { id = "max",   label = "Target Max", menuLabel = "Target Max", tooltip = "Set all tracked collections to the maximum possible completions from your owned artefacts." },
     { id = "min",   label = "Target Min", menuLabel = "Target Min", tooltip = "Set all tracked collections to how many complete sets you have both the artefacts and materials to restore right now (min 1)." },
@@ -2550,6 +2556,11 @@ end
 
 function Window:populateRibbonHub(parent)
     self.hubParent = parent
+    self.hubDropdown = nil
+    if self.hubScrollView and self.hubScrollView.Destroy then
+        pcall(function() self.hubScrollView:Destroy() end)
+        self.hubScrollView = nil
+    end
     pcall(function() parent:DeleteAll() end)
 
     local targetContent = parent
@@ -2608,6 +2619,13 @@ function Window:populateRibbonHub(parent)
         return btn
     end
 
+    -- Create all PrettyUI SimpleButtons first (before any raw ui.Text / ui.Rectangle / ui.Layer calls)
+    -- so PrettyUI's internal component ID allocator never collides with raw C++ component allocations.
+    local sectionHeaders = {}
+    local function queueHeader(yPos, title)
+        sectionHeaders[#sectionHeaders + 1] = { y = yPos, title = title }
+    end
+
     -- 1. Window Visibility
     local toggleLabel = self.isVisible and "Hide Assistant Window" or "Show Assistant Window"
     self.hubBtnWinToggle = createHubButton(toggleLabel, "Show or hide the main Archaeology Assistant window.", function()
@@ -2620,7 +2638,7 @@ function Window:populateRibbonHub(parent)
     curY = curY + 36
 
     -- 2. Section: INVENTORY SOURCES
-    Widgets.createText(targetContent, Theme.COL_GOLD, 12, curY, 240, 18, "INVENTORY SOURCES")
+    queueHeader(curY, "INVENTORY SOURCES")
     curY = curY + 22
 
     -- Backpack toggle
@@ -2689,24 +2707,50 @@ function Window:populateRibbonHub(parent)
     curY = curY + 38
 
     -- 3. Section: COLLECTIONS FILTER
-    Widgets.createText(targetContent, Theme.COL_GOLD, 12, curY, 240, 18, "COLLECTIONS FILTER")
+    queueHeader(curY, "COLLECTIONS FILTER")
     curY = curY + 22
 
-    -- Level Met / Show All toggle
-    local isLvlMet = t and t.filterByLevel
-    self.hubBtnLevelFilter = createHubButton(isLvlMet and "Level Req: Level Met" or "Level Req: Show All", "Toggle only showing collections you have the Archaeology level for.", function()
-        if self.tracker then
-            self.tracker:toggleFilterByLevel()
-            self:refresh()
-            self:refreshHub()
+    local function getLevelModeEntry(modeId)
+        for _, opt in ipairs(LEVEL_FILTER_MODES) do
+            if opt.id == modeId then return opt end
+        end
+        return LEVEL_FILTER_MODES[1]
+    end
+
+    local lvlMenuPanel = nil
+    local lvlMenuRows = {}
+    local function closeHubLevelDropdown()
+        if lvlMenuPanel and not lvlMenuPanel.hidden then
+            lvlMenuPanel.hidden = true
+        end
+    end
+
+    local curLvlMode = (t and t.levelFilterMode) or "partial"
+    local curLvlEntry = getLevelModeEntry(curLvlMode)
+    local lvlBtnY = curY
+    self.hubBtnLevelFilter = createHubButton(curLvlEntry.label, "Choose which collections to show based on your Archaeology level.", function()
+        if not lvlMenuPanel then return end
+        local opening = lvlMenuPanel.hidden
+        if opening then
+            local activeId = (self.tracker and self.tracker.levelFilterMode) or "partial"
+            for _, row in ipairs(lvlMenuRows) do
+                local isSel = (row.opt.id == activeId)
+                row.bg.colour = isSel and Theme.makeColour(0.24, 0.20, 0.12, 0.96) or Theme.makeColour(0.12, 0.11, 0.09, 0.98)
+                row.marker.hidden = not isSel
+                row.text.colour = isSel and Theme.COL_GOLD or Theme.COL_WHITE
+            end
+            lvlMenuPanel.hidden = false
+            if lvlMenuPanel.MoveToFront then lvlMenuPanel:MoveToFront() end
+        else
+            closeHubLevelDropdown()
         end
     end)
-    self.hubBtnLevelFilter.setBounds(12, curY, -24, 26, 0, 0, 1.0, 0)
-    self.hubBtnLevelFilter.setActive(isLvlMet)
+    self.hubBtnLevelFilter.setBounds(12, lvlBtnY, -24, 26, 0, 0, 1.0, 0)
+    self.hubBtnLevelFilter.setActive(curLvlMode ~= "all")
     curY = curY + 38
 
     -- 4. Section: 3D WORLD OVERLAYS & LOCATE
-    Widgets.createText(targetContent, Theme.COL_GOLD, 12, curY, 240, 18, "3D WORLD OVERLAYS & LOCATE")
+    queueHeader(curY, "3D WORLD OVERLAYS & LOCATE")
     curY = curY + 22
 
     local spotsOn = self.overlay and self.overlay.enabled
@@ -2735,7 +2779,7 @@ function Window:populateRibbonHub(parent)
     curY = curY + 38
 
     -- 5. Section: CACHE & RESET
-    Widgets.createText(targetContent, Theme.COL_GOLD, 12, curY, 240, 18, "CACHE & RESET")
+    queueHeader(curY, "CACHE & RESET")
     curY = curY + 22
 
     self.hubBtnClearCache = createHubButton("Clear All Cache & Saved Data", "Erase all saved collector, bank, and storage data and restart fresh.", function()
@@ -2744,9 +2788,95 @@ function Window:populateRibbonHub(parent)
             self:refresh()
             self:refreshHub()
         end
-    end, forwardHubWheel)
+    end)
     self.hubBtnClearCache.setBounds(12, curY, -24, 26, 0, 0, 1.0, 0)
     curY = curY + 46
+
+    -- Now create raw ui.Text headers, dropdown triangle bars, and the dropdown menu panel
+    for _, h in ipairs(sectionHeaders) do
+        Widgets.createText(targetContent, Theme.COL_GOLD, 12, h.y, 240, 18, h.title)
+    end
+    if self.hubBtnLevelFilter and self.hubBtnLevelFilter.root then
+        if self.hubBtnLevelFilter.widget and self.hubBtnLevelFilter.widget.content then
+            local c = self.hubBtnLevelFilter.widget.content
+            c:SetPos(2, c.y or 0)
+            c:SetSize(-18, c.height or 0, 1.0, (c.height and c.height > 0) and 0 or 1.0)
+        end
+        for i, w in ipairs({ 7, 5, 3, 1 }) do
+            local bar = ui.Rectangle.new(self.hubBtnLevelFilter.root)
+            bar.colour = Theme.COL_CREAM
+            bar.fill = true
+            bar.clickthrough = true
+            bar:SetPos(-9 - math.floor(w / 2), 11 + (i - 1), 1.0, 0)
+            bar:SetSize(w, 1)
+        end
+    end
+
+    local menuH = (#LEVEL_FILTER_MODES * 24) + 4
+    lvlMenuPanel = Widgets.createContentFrame(targetContent, 12, lvlBtnY + 28, -24, menuH, 1.0, 0, false)
+    lvlMenuPanel.hidden = true
+    local lvlMenuBg = ui.Rectangle.new(lvlMenuPanel)
+    lvlMenuBg.colour = Theme.COL_BG_SOLID
+    lvlMenuBg.fill = true
+    lvlMenuBg.clickthrough = true
+    lvlMenuBg:SetPos(1, 1)
+    lvlMenuBg:SetSize(-2, -2, 1.0, 1.0)
+
+    for idx, opt in ipairs(LEVEL_FILTER_MODES) do
+        local rowLayer = ui.Layer.new(lvlMenuPanel)
+        rowLayer.clickthrough = false
+        rowLayer:SetPos(2, 2 + (idx - 1) * 24)
+        rowLayer:SetSize(-4, 24, 1.0, 0)
+
+        local rBg = ui.Rectangle.new(rowLayer)
+        rBg.colour = Theme.makeColour(0.12, 0.11, 0.09, 0.98)
+        rBg.fill = true
+        rBg.clickthrough = true
+        rBg:SetPos(0, 0)
+        rBg:SetSize(0, 0, 1.0, 1.0)
+
+        local rMarker = ui.Rectangle.new(rowLayer)
+        rMarker.colour = Theme.COL_GOLD
+        rMarker.fill = true
+        rMarker.clickthrough = true
+        rMarker:SetPos(0, 2)
+        rMarker:SetSize(3, 20)
+        rMarker.hidden = true
+
+        local rTxt = Widgets.createText(rowLayer, Theme.COL_WHITE, 8, 2, -12, 20, opt.menuLabel or opt.label, 0, 0, 1.0, 0)
+        local rowObj = { root = rowLayer, bg = rBg, marker = rMarker, text = rTxt, opt = opt }
+        local resetOptTip = self:bindDelayedTooltip({ root = rowLayer }, opt.menuLabel, opt.tooltip, true)
+
+        if rowLayer.Subscribe and ui and ui.Hook then
+            if ui.Hook.ONCLICK then
+                rowLayer:Subscribe(ui.Hook.ONCLICK, function()
+                    if resetOptTip then resetOptTip() end
+                    closeHubLevelDropdown()
+                    if self.tracker and self.tracker.setLevelFilterMode then
+                        self.tracker:setLevelFilterMode(opt.id)
+                        self:refresh()
+                        self:refreshHub()
+                    end
+                    return false
+                end)
+            end
+            if ui.Hook.ONMOUSEOVER then
+                rowLayer:Subscribe(ui.Hook.ONMOUSEOVER, "hub_dd_hover", function()
+                    rBg.colour = Theme.makeColour(0.26, 0.22, 0.14, 0.98)
+                    return false
+                end)
+            end
+            if ui.Hook.ONMOUSELEAVE then
+                rowLayer:Subscribe(ui.Hook.ONMOUSELEAVE, "hub_dd_hover", function()
+                    local activeId = (self.tracker and self.tracker.levelFilterMode) or "partial"
+                    rBg.colour = (opt.id == activeId) and Theme.makeColour(0.24, 0.20, 0.12, 0.96) or Theme.makeColour(0.12, 0.11, 0.09, 0.98)
+                    return false
+                end)
+            end
+        end
+        lvlMenuRows[idx] = rowObj
+    end
+    self.hubDropdown = lvlMenuPanel
 
     if scrollHost and scrollHost.SetContentHeight then
         scrollHost:SetContentHeight(curY)
@@ -2788,9 +2918,16 @@ function Window:refreshHub()
             self.hubBtnSrcBob.setActive(isBob)
         end
         if self.hubBtnLevelFilter then
-            local isMet = t.filterByLevel
-            self.hubBtnLevelFilter.setLabel(isMet and "Level Req: Level Met" or "Level Req: Show All")
-            self.hubBtnLevelFilter.setActive(isMet)
+            local modeId = t.levelFilterMode or (t.filterByLevel and "partial" or "all")
+            local lbl = "Level: Can Start"
+            for _, opt in ipairs(LEVEL_FILTER_MODES) do
+                if opt.id == modeId then
+                    lbl = opt.label
+                    break
+                end
+            end
+            self.hubBtnLevelFilter.setLabel(lbl)
+            self.hubBtnLevelFilter.setActive(modeId ~= "all")
         end
     end
     if self.hubBtnSpots and self.overlay then
@@ -2994,12 +3131,15 @@ function Window:populateCollectionRows(colList)
                 rowUI.setRowHidden(false)
                 rowUI.setTargetState(prog.isTargeted)
 
+                local playerLvl = self.tracker and self.tracker:getPlayerArchLevel() or 120
+                local canCompleteByLvl = ((col.level or 1) <= playerLvl)
+
                 if prog.isTargeted then
                     rowUI.bg.colour = Theme.COL_BG_TRACKED
                     rowUI.accentBar.colour = Theme.COL_GOLD
                     rowUI.accentBar.hidden = false
                     rowUI.nameTxt.colour = Theme.COL_GOLD
-                    rowUI.lvlTxt.colour = Theme.COL_GOLD
+                    rowUI.lvlTxt.colour = canCompleteByLvl and Theme.COL_GOLD or Theme.COL_RED
                 elseif prog.isCompleted then
                     rowUI.bg.colour = Theme.COL_BG_DONE
                     rowUI.accentBar.colour = Theme.COL_GREEN
@@ -3009,8 +3149,8 @@ function Window:populateCollectionRows(colList)
                 else
                     rowUI.bg.colour = (dataIdx % 2 == 1) and Theme.COL_BG_ROW or Theme.COL_BG_ALT
                     rowUI.accentBar.hidden = true
-                    rowUI.nameTxt.colour = Theme.COL_WHITE
-                    rowUI.lvlTxt.colour = Theme.COL_MUTED
+                    rowUI.nameTxt.colour = canCompleteByLvl and Theme.COL_WHITE or Theme.COL_CREAM
+                    rowUI.lvlTxt.colour = canCompleteByLvl and Theme.COL_MUTED or Theme.COL_RED
                 end
 
                 rowUI.lvlTxt.content = tostring(col.level)
@@ -3177,6 +3317,10 @@ function Window:populateArtefactRows(artList)
             end
             rowUI.qtyTxt.content = tostring(item.effectiveCount)
 
+            local playerLvl = (self.tracker and self.tracker.getPlayerArchLevel and self.tracker:getPlayerArchLevel()) or 120
+            local artLvl = (item.artefact and item.artefact.level) or 1
+            local artLocked = (artLvl > playerLvl)
+
             if item.excluded or item.effectiveCount == 0 then
                 rowUI.qtyTxt.colour = Theme.COL_MUTED
                 if item.isSubmitted then
@@ -3211,16 +3355,25 @@ function Window:populateArtefactRows(artList)
                     rowUI.lvlTxt.colour = Theme.COL_GREEN
                     rowUI.statusTxt.colour = Theme.COL_GREEN
                 else
-                    rowUI.statusTxt.content = string.format("%d/%d Ready", readyNow, item.effectiveCount)
                     if readyNow >= item.effectiveCount then
+                        rowUI.statusTxt.content = string.format("%d/%d Ready", readyNow, item.effectiveCount)
                         rowUI.nameTxt.colour = Theme.COL_GREEN
                         rowUI.lvlTxt.colour = Theme.COL_GREEN
                         rowUI.statusTxt.colour = Theme.COL_GREEN
                     elseif (restoredUsed + ownedDamaged) < item.effectiveCount then
                         rowUI.nameTxt.colour = Theme.COL_WHITE
-                        rowUI.lvlTxt.colour = Theme.COL_CREAM
+                        if artLocked then
+                            rowUI.lvlTxt.colour = Theme.COL_RED
+                            rowUI.statusTxt.content = (readyNow > 0)
+                                and string.format("%d/%d (Need Lv %d)", readyNow, item.effectiveCount, artLvl)
+                                or string.format("Need Lv %d", artLvl)
+                        else
+                            rowUI.lvlTxt.colour = Theme.COL_CREAM
+                            rowUI.statusTxt.content = string.format("%d/%d Ready", readyNow, item.effectiveCount)
+                        end
                         rowUI.statusTxt.colour = Theme.COL_RED
                     else
+                        rowUI.statusTxt.content = string.format("%d/%d Ready", readyNow, item.effectiveCount)
                         rowUI.nameTxt.colour = Theme.COL_WHITE
                         rowUI.lvlTxt.colour = Theme.COL_CREAM
                         rowUI.statusTxt.colour = Theme.COL_AMBER
