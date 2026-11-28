@@ -375,24 +375,33 @@ function Window:onLogicTick()
         end
     end
 
+    local isHubTip = (self._pendingHeaderTip and self._pendingHeaderTip.isHubTip == true)
     if self.tooltip and self.tooltip.root and not self.tooltip.root.hidden then
-        if not self.isVisible or self._isResizing then
-            self._hoveredTableTab = nil
-            self._hoveredTableRow = nil
-            self:hideRowTooltip()
-            self._pendingHeaderTip = nil
-            return
-        end
-        if self.root then
-            local mx, my = self:getScaledMousePosForWindow()
-            local wx, wy, ww, wh = self.root.x, self.root.y, self.root.width, self.root.height
-            if mx and my and wx and wy and ww and wh and ww > 0 and wh > 0 then
-                if mx < wx or mx > (wx + ww) or my < wy or my > (wy + wh) then
-                    self._hoveredTableTab = nil
-                    self._hoveredTableRow = nil
-                    self:hideRowTooltip()
-                    self._pendingHeaderTip = nil
-                    return
+        if isHubTip then
+            if self.hubParent and self.hubParent.hidden then
+                self:hideRowTooltip()
+                self._pendingHeaderTip = nil
+                return
+            end
+        else
+            if not self.isVisible or self._isResizing then
+                self._hoveredTableTab = nil
+                self._hoveredTableRow = nil
+                self:hideRowTooltip()
+                self._pendingHeaderTip = nil
+                return
+            end
+            if self.root then
+                local mx, my = self:getScaledMousePosForWindow()
+                local wx, wy, ww, wh = self.root.x, self.root.y, self.root.width, self.root.height
+                if mx and my and wx and wy and ww and wh and ww > 0 and wh > 0 then
+                    if mx < wx or mx > (wx + ww) or my < wy or my > (wy + wh) then
+                        self._hoveredTableTab = nil
+                        self._hoveredTableRow = nil
+                        self:hideRowTooltip()
+                        self._pendingHeaderTip = nil
+                        return
+                    end
                 end
             end
         end
@@ -402,7 +411,8 @@ function Window:onLogicTick()
 
     local tip = self._pendingHeaderTip
     if not tip then return end
-    if not self.isVisible or self._isResizing then
+    if (tip.isHubTip and self.hubParent and self.hubParent.hidden)
+        or (not tip.isHubTip and (not self.isVisible or self._isResizing)) then
         if tip.shown then self:hideRowTooltip() end
         self._pendingHeaderTip = nil
         return
@@ -425,11 +435,11 @@ function Window:onLogicTick()
     if not tip.shown and tip.ticks >= 50 then
         tip.shown = true
         local bodyStr = (type(tip.body) == "function") and tip.body() or tip.body
-        self:showRowTooltip(bodyStr or "", "", nil, Theme.COL_WHITE)
+        self:showRowTooltip(bodyStr or "", "", nil, Theme.COL_WHITE, nil, tip.isHubTip)
     end
 end
 
-function Window:bindDelayedTooltip(btn, titleText, tooltipText)
+function Window:bindDelayedTooltip(btn, titleText, tooltipText, isHubTip)
     if not btn or not btn.root then return nil end
     if btn.widget and btn.widget.SetHoverCursor then
         btn.widget:SetHoverCursor(nil)
@@ -463,6 +473,7 @@ function Window:bindDelayedTooltip(btn, titleText, tooltipText)
             btn = btn,
             title = titleText,
             body = tooltipText,
+            isHubTip = (isHubTip == true),
             ticks = 0,
             lastX = pos and pos.x or nil,
             lastY = pos and pos.y or nil,
@@ -1579,10 +1590,10 @@ end
 -- Hover & Tooltip Handlers
 -- ============================================================================
 
-function Window:showRowTooltip(titleText, subText, detailText, titleCol, objId)
+function Window:showRowTooltip(titleText, subText, detailText, titleCol, objId, ignoreVisibility)
     if self.tooltip then
         local mx, my = self:getScaledMousePosForWindow()
-        self.tooltip:show(self.root, self.isVisible, titleText, subText, detailText, titleCol, objId, mx, my)
+        self.tooltip:show(self.root, self.isVisible or (ignoreVisibility == true), titleText, subText, detailText, titleCol, objId, mx, my)
     end
 end
 
@@ -2587,14 +2598,24 @@ function Window:populateRibbonHub(parent)
         return false
     end
 
+    local function createHubButton(label, tipText, onClick)
+        local resetTip
+        local btn = Widgets.createToolbarButton(targetContent, label, nil, false, function()
+            if resetTip then resetTip() end
+            if onClick then onClick() end
+        end, forwardHubWheel)
+        resetTip = self:bindDelayedTooltip(btn, label, tipText, true)
+        return btn
+    end
+
     -- 1. Window Visibility
     local toggleLabel = self.isVisible and "Hide Assistant Window" or "Show Assistant Window"
-    self.hubBtnWinToggle = Widgets.createToolbarButton(targetContent, toggleLabel, "Show or hide the main Archaeology Assistant window.", false, function()
+    self.hubBtnWinToggle = createHubButton(toggleLabel, "Show or hide the main Archaeology Assistant window.", function()
         if self:tryMount() then
             self:setWindowVisible(not self.isVisible)
             self:refreshHub()
         end
-    end, forwardHubWheel)
+    end)
     self.hubBtnWinToggle.setBounds(12, curY, -24, 28, 0, 0, 1.0, 0)
     curY = curY + 36
 
@@ -2604,65 +2625,65 @@ function Window:populateRibbonHub(parent)
 
     -- Backpack toggle
     local isBag = t and t:isSourceEnabled("bag")
-    self.hubBtnSrcBag = Widgets.createToolbarButton(targetContent, isBag and "Backpack: ON" or "Backpack: OFF", "Include materials & artefacts in backpack.", false, function()
+    self.hubBtnSrcBag = createHubButton(isBag and "Backpack: ON" or "Backpack: OFF", "Include materials & artefacts in backpack.", function()
         if self.tracker then
             self.tracker:toggleSource("bag")
             self:refresh()
             self:refreshHub()
         end
-    end, forwardHubWheel)
+    end)
     self.hubBtnSrcBag.setBounds(12, curY, -24, 26, 0, 0, 1.0, 0)
     self.hubBtnSrcBag.setActive(isBag)
     curY = curY + 30
 
     -- Material Storage toggle
     local isStor = t and t:isSourceEnabled("storage")
-    self.hubBtnSrcStorage = Widgets.createToolbarButton(targetContent, isStor and "Material Storage: ON" or "Material Storage: OFF", "Include materials in Material Storage.", false, function()
+    self.hubBtnSrcStorage = createHubButton(isStor and "Material Storage: ON" or "Material Storage: OFF", "Include materials in Material Storage.", function()
         if self.tracker then
             self.tracker:toggleSource("storage")
             self:refresh()
             self:refreshHub()
         end
-    end, forwardHubWheel)
+    end)
     self.hubBtnSrcStorage.setBounds(12, curY, -24, 26, 0, 0, 1.0, 0)
     self.hubBtnSrcStorage.setActive(isStor)
     curY = curY + 30
 
     -- Bank toggle
     local isBank = t and t:isSourceEnabled("bank")
-    self.hubBtnSrcBank = Widgets.createToolbarButton(targetContent, isBank and "Bank: ON" or "Bank: OFF", "Include materials & artefacts in your Bank.", false, function()
+    self.hubBtnSrcBank = createHubButton(isBank and "Bank: ON" or "Bank: OFF", "Include materials & artefacts in your Bank.", function()
         if self.tracker then
             self.tracker:toggleSource("bank")
             self:refresh()
             self:refreshHub()
         end
-    end, forwardHubWheel)
+    end)
     self.hubBtnSrcBank.setBounds(12, curY, -24, 26, 0, 0, 1.0, 0)
     self.hubBtnSrcBank.setActive(isBank)
     curY = curY + 30
 
     -- Workbench toggle
     local isBench = t and t:isSourceEnabled("workbench")
-    self.hubBtnSrcWorkbench = Widgets.createToolbarButton(targetContent, isBench and "Workbench Storage: ON" or "Workbench Storage: OFF", "Include damaged artefacts stored in the Archaeologist's workbench.", false, function()
+    self.hubBtnSrcWorkbench = createHubButton(isBench and "Workbench Storage: ON" or "Workbench Storage: OFF", "Include damaged artefacts stored in the Archaeologist's workbench.", function()
         if self.tracker then
             self.tracker:toggleSource("workbench")
             self:refresh()
             self:refreshHub()
         end
-    end, forwardHubWheel)
+    end)
     self.hubBtnSrcWorkbench.setBounds(12, curY, -24, 26, 0, 0, 1.0, 0)
     self.hubBtnSrcWorkbench.setActive(isBench)
     curY = curY + 30
 
     -- Beast of Burden (Familiar) toggle
     local isBob = t and t:isSourceEnabled("bob")
-    self.hubBtnSrcBob = Widgets.createToolbarButton(targetContent, isBob and "Beast of Burden (BoB): ON" or "Beast of Burden (BoB): OFF", "Include materials & artefacts stored in your Waterfiend / familiar BoB.", false, function()
+    self.hubBtnSrcBob = createHubButton(isBob and "Beast of Burden (BoB): ON" or "Beast of Burden (BoB): OFF", "Include materials & artefacts stored in your Waterfiend / familiar BoB.", function()
         if self.tracker then
             self.tracker:toggleSource("bob")
             self:refresh()
             self:refreshHub()
         end
-    end, forwardHubWheel)
+    end)
     self.hubBtnSrcBob.setBounds(12, curY, -24, 26, 0, 0, 1.0, 0)
     self.hubBtnSrcBob.setActive(isBob)
     curY = curY + 38
@@ -2673,13 +2694,13 @@ function Window:populateRibbonHub(parent)
 
     -- Level Met / Show All toggle
     local isLvlMet = t and t.filterByLevel
-    self.hubBtnLevelFilter = Widgets.createToolbarButton(targetContent, isLvlMet and "Level Req: Level Met" or "Level Req: Show All", "Toggle only showing collections you have the Archaeology level for.", false, function()
+    self.hubBtnLevelFilter = createHubButton(isLvlMet and "Level Req: Level Met" or "Level Req: Show All", "Toggle only showing collections you have the Archaeology level for.", function()
         if self.tracker then
             self.tracker:toggleFilterByLevel()
             self:refresh()
             self:refreshHub()
         end
-    end, forwardHubWheel)
+    end)
     self.hubBtnLevelFilter.setBounds(12, curY, -24, 26, 0, 0, 1.0, 0)
     self.hubBtnLevelFilter.setActive(isLvlMet)
     curY = curY + 38
@@ -2689,28 +2710,25 @@ function Window:populateRibbonHub(parent)
     curY = curY + 22
 
     local spotsOn = self.overlay and self.overlay.enabled
-    self.hubBtnSpots = Widgets.createToolbarButton(targetContent, spotsOn and "3D Excavation Spots: ON" or "3D Excavation Spots: OFF", "Toggle 3D world overhead indicators and excavation spot highlights.", false, function()
+    self.hubBtnSpots = createHubButton(spotsOn and "3D Excavation Spots: ON" or "3D Excavation Spots: OFF", "Toggle 3D world overhead indicators and excavation spot highlights.", function()
         if self.overlay and self.overlay.toggleEnabled then
             self.overlay:toggleEnabled()
             self:refreshHub()
         end
-    end, forwardHubWheel)
+    end)
     self.hubBtnSpots.setBounds(12, curY, -24, 26, 0, 0, 1.0, 0)
     self.hubBtnSpots.setActive(spotsOn)
     curY = curY + 30
 
     local cachesOnly = (self.prioritiseCaches ~= false)
-    self.hubBtnPrioritiseCaches = Widgets.createToolbarButton(
-        targetContent,
+    self.hubBtnPrioritiseCaches = createHubButton(
         cachesOnly and "Locate Mats: Caches Only (100%)" or "Locate Mats: Caches + Hotspots",
         "When ON, locating a material guides only to Material Caches (100% gather chance). When OFF, also includes excavation hotspots.",
-        false,
         function()
             self:togglePrioritiseCaches()
             self:refresh()
             self:refreshHub()
-        end,
-        forwardHubWheel
+        end
     )
     self.hubBtnPrioritiseCaches.setBounds(12, curY, -24, 26, 0, 0, 1.0, 0)
     self.hubBtnPrioritiseCaches.setActive(cachesOnly)
@@ -2720,7 +2738,7 @@ function Window:populateRibbonHub(parent)
     Widgets.createText(targetContent, Theme.COL_GOLD, 12, curY, 240, 18, "CACHE & RESET")
     curY = curY + 22
 
-    self.hubBtnClearCache = Widgets.createToolbarButton(targetContent, "Clear All Cache & Saved Data", "Erase all saved collector, bank, and storage data and restart fresh.", false, function()
+    self.hubBtnClearCache = createHubButton("Clear All Cache & Saved Data", "Erase all saved collector, bank, and storage data and restart fresh.", function()
         if self.tracker then
             self.tracker:clearAllCache()
             self:refresh()
