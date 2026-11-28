@@ -603,6 +603,8 @@ local function getDefaultArtefactQty(self, damagedName, rawCount)
         return 0
     elseif minTarget > 0 then
         return minTarget
+    elseif rawCount <= 0 then
+        return 0
     elseif self.includeMode == "ZERO" then
         return 0
     elseif self.includeMode == "ONE" or not self.includeDuplicates then
@@ -1970,6 +1972,26 @@ local function buildCombinedArtefactsMap(self)
         end
     end
 
+    local function addRestoredMap(restMap)
+        for artName, count in pairs(restMap or {}) do
+            if count and count > 0 and artName ~= "Tetracompass (unpowered)" and artName ~= "Tetracompass (powered)" then
+                local art = Artefacts and Artefacts.findRestoredByName and Artefacts.findRestoredByName(artName)
+                if art and art.damagedName and not combinedArts[art.damagedName] then
+                    combinedArts[art.damagedName] = {
+                        inBag         = 0,
+                        inBank        = 0,
+                        inBench       = 0,
+                        inBob         = 0,
+                        rawCount      = 0,
+                        ownedRestored = count,
+                    }
+                end
+            end
+        end
+    end
+    if self.srcBag ~= false then addRestoredMap(self.backpackRestored) end
+    if self.srcBank ~= false then addRestoredMap(self.bankRestored) end
+
     return combinedArts
 end
 
@@ -1987,6 +2009,8 @@ local function resolveDefaultArtefactQty(self, art, info, rawCount, minTarget)
         end
     elseif minTarget > 0 then
         return minTarget
+    elseif rawCount <= 0 then
+        return 0
     elseif self.includeMode == "ZERO" then
         return 0
     elseif self.includeMode == "ONE" or not self.includeDuplicates then
@@ -2138,31 +2162,33 @@ function Tracker:recalculate(triggerInvType)
     local totalChronotes  = 0
 
     for damagedName, info in pairs(combinedArts) do
-        local rawCount  = info.rawCount or 0
-        local minTarget = (info.neededToRestore and info.neededToRestore > 0) and info.neededToRestore or 0
+        local art = Artefacts.findByName(damagedName)
+        if art then
+            local rawCount  = info.rawCount or 0
+            local minTarget = (info.neededToRestore and info.neededToRestore > 0) and info.neededToRestore or 0
 
-        local ownedDamagedInfo = (info.inBag or 0) + (info.inBank or 0) + (info.inBench or 0) + (info.inBob or 0)
-        local keep = true
-        if self.artefactFilter == "TARGETED" then
-            keep = info.isTargetedCol or (info.colTarget and info.colTarget > 0)
-        elseif self.artefactFilter == "OWNED" then
-            keep = ownedDamagedInfo > 0
-        elseif hasTargeted then
-            keep = info.isTargetedCol or ownedDamagedInfo > 0
-        end
+            local ownedDamagedInfo = (info.inBag or 0) + (info.inBank or 0) + (info.inBench or 0) + (info.inBob or 0)
+            local bagRestored   = (self.srcBag ~= false) and ((self.backpackRestored and self.backpackRestored[art.name]) or 0) or 0
+            local bankRestored  = (self.srcBank ~= false) and ((self.bankRestored and self.bankRestored[art.name]) or 0) or 0
+            local ownedRestored = math.max(info.ownedRestored or 0, bagRestored + bankRestored)
 
-        if keep and (info.isTargetedCol or rawCount > 0 or minTarget > 0) then
-            local art = Artefacts.findByName(damagedName)
-            if art and (not self.filterByLevel or (art.level or 1) <= playerLvl) then
+            local keep = true
+            if self.artefactFilter == "TARGETED" then
+                keep = info.isTargetedCol or (info.colTarget and info.colTarget > 0)
+            elseif self.artefactFilter == "OWNED" then
+                keep = (ownedDamagedInfo > 0) or (ownedRestored > 0)
+            elseif hasTargeted then
+                keep = info.isTargetedCol or (ownedDamagedInfo > 0) or (ownedRestored > 0)
+            end
+
+            if keep and (info.isTargetedCol or rawCount > 0 or minTarget > 0 or ownedRestored > 0)
+                and (not self.filterByLevel or (art.level or 1) <= playerLvl) then
                 uniqueArtefacts = uniqueArtefacts + 1
                 local isExcluded     = (self.excludedArtefacts[art.damagedName] ~= nil)
                 local defaultQty     = resolveDefaultArtefactQty(self, art, info, rawCount, minTarget)
                 local targetCount    = self.customArtefactCounts[art.damagedName] or defaultQty
                 local effectiveCount = isExcluded and 0 or targetCount
 
-                local bagRestored   = (self.srcBag ~= false) and ((self.backpackRestored and self.backpackRestored[art.name]) or 0) or 0
-                local bankRestored  = (self.srcBank ~= false) and ((self.bankRestored and self.bankRestored[art.name]) or 0) or 0
-                local ownedRestored = math.max(info.ownedRestored or 0, bagRestored + bankRestored)
                 local toRestoreCount = (info.isTargetedCol and self.customArtefactCounts[art.damagedName] == nil)
                     and math.max(0, effectiveCount - ownedRestored)
                     or effectiveCount
