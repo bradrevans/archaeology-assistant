@@ -74,20 +74,26 @@ local function syncSingleCollection(tracker, col, varpSynced, allowAchReqs, stat
         end
         local vpComp = col._vpComp
         local compVal = vpComp and vpComp.value
-        if type(compVal) == "number" and compVal > 0 then
-            local prev = tracker.completedCollections[col.name] or 0
-            local completedNow = (compVal > prev)
-            if completedNow then
-                tracker.completedCollections[col.name] = compVal
+        if type(compVal) == "number" then
+            if compVal > 0 then
+                local prev = tracker.completedCollections[col.name] or 0
+                local completedNow = (compVal > prev)
+                if completedNow then
+                    tracker.completedCollections[col.name] = compVal
+                    state.completedChanged = true
+                    state.syncedCount = state.syncedCount + 1
+                    if (state.wasBoardSyncedLive or prev > 0) and tracker.onCollectionCompleted then
+                        tracker:onCollectionCompleted(col.name)
+                    end
+                end
+                if (completedNow or not col.isRepeatable) and tracker.submittedArtefacts and tracker.submittedArtefacts[col.name] then
+                    tracker.submittedArtefacts[col.name] = nil
+                    state.submittedChanged = true
+                end
+            elseif (not state.wasBoardSyncedLive) and tracker.completedCollections[col.name] then
+                tracker.completedCollections[col.name] = nil
                 state.completedChanged = true
                 state.syncedCount = state.syncedCount + 1
-                if (state.wasBoardSyncedLive or prev > 0) and tracker.onCollectionCompleted then
-                    tracker:onCollectionCompleted(col.name)
-                end
-            end
-            if (completedNow or not col.isRepeatable) and tracker.submittedArtefacts and tracker.submittedArtefacts[col.name] then
-                tracker.submittedArtefacts[col.name] = nil
-                state.submittedChanged = true
             end
         end
 
@@ -145,7 +151,11 @@ local function syncSingleCollection(tracker, col, varpSynced, allowAchReqs, stat
             end
             local ach = col._achObj
             if ach and type(ach.progress) == "number" then
-                if ach.progress == -2 or ach.progress == 1 then
+                local achComplete = (ach.progress == -2)
+                if not achComplete and type(ach.targetValue) == "number" and ach.targetValue > 0 then
+                    achComplete = (ach.progress >= ach.targetValue)
+                end
+                if achComplete then
                     if not tracker.completedCollections[col.name] then
                         tracker.completedCollections[col.name] = 1
                         state.syncedCount = state.syncedCount + 1

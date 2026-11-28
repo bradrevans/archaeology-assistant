@@ -1660,6 +1660,15 @@ function Tracker:onLogicTick()
         updated = true
     end
 
+    if (self._collectorSyncDelay or 0) > 0 then
+        self._collectorSyncDelay = self._collectorSyncDelay - 1
+        if self._collectorSyncDelay == 0 then
+            if self:syncCollectionsDoneStatus() > 0 then
+                updated = true
+            end
+        end
+    end
+
     if (self._logicTicks % 20) ~= 0 then
         return updated
     end
@@ -1671,20 +1680,13 @@ function Tracker:onLogicTick()
         updated = true
     end
 
-    if not self.boardSyncedLive or self._needsCollectorSync then
-        if self._needsCollectorSync then
-            self._needsCollectorSync = false
-            if self:syncCollectionsDoneStatus() > 0 then
+    if not self.boardSyncedLive then
+        self._achCheckTicks = (self._achCheckTicks or 0) + 1
+        if self._achCheckTicks >= 5 then
+            self._achCheckTicks = 0
+            local synced = self:syncCollectionsDoneStatus()
+            if synced > 0 or self.boardSyncedLive then
                 updated = true
-            end
-        else
-            self._achCheckTicks = (self._achCheckTicks or 0) + 1
-            if self._achCheckTicks >= 5 then
-                self._achCheckTicks = 0
-                local synced = self:syncCollectionsDoneStatus()
-                if synced > 0 or self.boardSyncedLive then
-                    updated = true
-                end
             end
         end
     end

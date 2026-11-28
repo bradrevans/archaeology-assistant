@@ -174,18 +174,32 @@ local function handleCollectionCompletion(tracker, lower)
     end
 
     tracker:syncCollectionsDoneStatus(false)
-    local matched = false
+    local bestCol = nil
+    local bestLen = 0
+    local activeNpc = tracker.lastCollectorNpc
     for _, col in ipairs((Collections and Collections.LIST) or {}) do
-        if string.find(lower, string.lower(col.name), 1, true) then
-            tracker.completedCollections[col.name] = math.max(1, (tracker.completedCollections[col.name] or 0) + 1)
-            if tracker.submittedArtefacts and tracker.submittedArtefacts[col.name] then
-                tracker.submittedArtefacts[col.name] = nil
+        local cLower = string.lower(col.name or "")
+        if cLower ~= "" then
+            local pat = "%f[%a%d]" .. Utils.escapePattern(cLower) .. "%f[^%a%d]"
+            if string.find(lower, pat) then
+                local score = #cLower + ((activeNpc and col.collector == activeNpc) and 1000 or 0)
+                if score > bestLen then
+                    bestLen = score
+                    bestCol = col
+                end
             end
-            if tracker.onCollectionCompleted then
-                tracker:onCollectionCompleted(col.name)
-            end
-            matched = true
         end
+    end
+    local matched = false
+    if bestCol then
+        tracker.completedCollections[bestCol.name] = math.max(1, (tracker.completedCollections[bestCol.name] or 0) + 1)
+        if tracker.submittedArtefacts and tracker.submittedArtefacts[bestCol.name] then
+            tracker.submittedArtefacts[bestCol.name] = nil
+        end
+        if tracker.onCollectionCompleted then
+            tracker:onCollectionCompleted(bestCol.name)
+        end
+        matched = true
     end
     if matched then
         DB.set("arch_completed_collections", DB.serializeCountMap(tracker.completedCollections))

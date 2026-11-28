@@ -1212,7 +1212,7 @@ function InventoryScanner.scanAllInventories(tracker, triggerInvType)
                     local countHandedIn = prevCount - curCount
                     if not checkedBank and tracker.lastAction ~= "drop" then
                         tracker:onRestoredArtefactSubmitted(artName, countHandedIn)
-                        tracker._needsCollectorSync = true
+                        tracker._collectorSyncDelay = 3
                     end
                 end
             end
