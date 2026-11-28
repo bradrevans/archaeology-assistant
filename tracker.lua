@@ -38,7 +38,11 @@ function Tracker:loadPersistedState()
     self.includeMode = DB.get("arch_include_mode", "ALL") -- "ALL" | "ONE" | "ZERO"
     self.includeDuplicates = (self.includeMode == "ALL")
     self.artefactFilter = DB.get("arch_art_filter", "ALL") -- "ALL" | "TARGETED" | "OWNED"
-    self.shortOnly = false
+    self.matFilter = DB.get("arch_mat_filter", nil)
+    if self.matFilter ~= "all" and self.matFilter ~= "short" and self.matFilter ~= "actionable" then
+        self.matFilter = ((tonumber(DB.get("arch_short_only", 0)) or 0) == 1) and "short" or "all"
+    end
+    self.shortOnly = (self.matFilter == "short")
 
     -- Individual container source toggles
     self.srcBag       = DB.getBool("arch_src_bag", true)
@@ -556,14 +560,23 @@ function Tracker:getDuplicatesLabel()
     return "Dupes: All"
 end
 
-function Tracker:setShortOnly(isShort)
-    self.shortOnly = (isShort == true)
+function Tracker:setMaterialFilter(modeId)
+    if modeId ~= "all" and modeId ~= "short" and modeId ~= "actionable" then
+        modeId = "all"
+    end
+    self.matFilter = modeId
+    self.shortOnly = (modeId == "short")
+    DB.set("arch_mat_filter", modeId)
     DB.set("arch_short_only", self.shortOnly and 1 or 0)
     return self:recalculate()
 end
 
+function Tracker:setShortOnly(isShort)
+    return self:setMaterialFilter(isShort and "short" or "all")
+end
+
 function Tracker:toggleShortOnly()
-    return self:setShortOnly(not self.shortOnly)
+    return self:setMaterialFilter(self.shortOnly and "all" or "short")
 end
 
 function Tracker:toggleArtefactExcluded(damagedName)
@@ -1753,9 +1766,18 @@ function Tracker:onMiniMenuAction(verb, full)
     if vLower == "drop" or string.find(fLower, "drop") then
         self.lastAction = "drop"
         self.lastCollectorNpc = nil
+    elseif string.find(fLower, "material storage") or string.find(fLower, "material cart") then
+        self.lastAction = "storage"
+        self.lastCollectorNpc = nil
+        self.storageActionTicks = 750
+        self.pendingJournalStorageScan = true
+        self.storageCacheCleared = false
+        self.workbenchActionTicks = 0
+        self.pendingWorkbenchScan = false
     elseif string.find(fLower, "bank") or string.find(fLower, "chest") or string.find(fLower, "booth") or string.find(fLower, "deposit box")
         or string.find(fLower, "deposit carried") or string.find(fLower, "deposit worn") or string.find(fLower, "deposit beast") or string.find(fLower, "deposit familiar")
-        or (string.find(fLower, "deposit") and config and config.Inv and config.Inv.BANK and InventoryScanner.findInventory(config.Inv.BANK) ~= nil) then
+        or (string.find(fLower, "deposit") and not string.find(fLower, "material") and not string.find(fLower, "cart") and not string.find(fLower, "workbench")
+            and config and config.Inv and config.Inv.BANK and InventoryScanner.findInventory(config.Inv.BANK) ~= nil) then
         self.lastAction = "bank"
         self.lastCollectorNpc = nil
         if string.find(fLower, "deposit familiar") or string.find(fLower, "deposit beast") or string.find(fLower, "deposit bob") then
@@ -2002,27 +2024,36 @@ local function buildMaterialRows(self, requiredByMat, mode)
 
                 local short   = math.max(0, reqCount - owned)
                 local surplus = math.max(0, owned - reqCount)
+                local usableNow = inBag + inStorage
+                local withdrawNeeded = (short == 0) and math.max(0, reqCount - usableNow) or 0
+                local needsWithdraw = (withdrawNeeded > 0)
                 if short > 0 then
                     distinctMaterialsShort = distinctMaterialsShort + 1
                     totalMaterialsShort    = totalMaterialsShort + short
                 end
 
                 local row = {
-                    name         = matName,
-                    material     = matDef,
-                    required     = reqCount,
-                    owned        = owned,
-                    ownedBag     = inBag,
-                    ownedStorage = inStorage,
-                    ownedBank    = inBank,
-                    ownedBob     = inBob,
-                    short        = short,
-                    surplus      = surplus,
-                    isReady      = (short == 0),
+                    name           = matName,
+                    material       = matDef,
+                    required       = reqCount,
+                    owned          = owned,
+                    ownedBag       = inBag,
+                    ownedStorage   = inStorage,
+                    ownedBank      = inBank,
+                    ownedBob       = inBob,
+                    usableNow      = usableNow,
+                    withdrawNeeded = withdrawNeeded,
+                    needsWithdraw  = needsWithdraw,
+                    short          = short,
+                    surplus        = surplus,
+                    isReady        = (short == 0),
                 }
 
                 table.insert(materialsList, row)
-                if not self.shortOnly or short > 0 then
+                local matFilter = self.matFilter or (self.shortOnly and "short" or "all")
+                if matFilter == "all"
+                    or (matFilter == "short" and short > 0)
+                    or (matFilter == "actionable" and (short > 0 or needsWithdraw)) then
                     table.insert(filteredMaterials, row)
                 end
             end
@@ -2030,8 +2061,10 @@ local function buildMaterialRows(self, requiredByMat, mode)
     end
 
     local function sortMats(a, b)
-        if a.isReady ~= b.isReady then
-            return not a.isReady
+        local aRank = (a.short > 0 and 0) or (a.needsWithdraw and 1) or 2
+        local bRank = (b.short > 0 and 0) or (b.needsWithdraw and 1) or 2
+        if aRank ~= bRank then
+            return aRank < bRank
         end
         if a.material.level ~= b.material.level then
             return a.material.level < b.material.level

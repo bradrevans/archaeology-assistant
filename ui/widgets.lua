@@ -1213,7 +1213,7 @@ function Widgets.buildMaterialRow(tableLayer, rowIdx, rowY)
             nameTxt:SetPos(38, newY + 2)
             lvlTxt:SetPos(173, newY + 2)
             locateIcon.setPos(209, newY + 2)
-            locTxt:SetPos(235, newY + 2, 0, 0)
+            locTxt:SetPos(rowTbl.locX or 235, newY + 2, 0, 0)
             progTxt:SetPos(-175, newY + 2, 1.0, 0)
             statusTxt:SetPos(-71, newY + 2, 1.0, 0)
         end,

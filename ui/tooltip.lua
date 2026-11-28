@@ -548,6 +548,15 @@ function Tooltip.buildMaterialRowTooltip(item)
     local lvlStr = (mat and mat.isArchMaterial == false) and "Secondary" or ("Lv " .. tostring((mat and mat.level) or 1))
     local title = string.format("%s (%s)", item.name, lvlStr)
     local locStr = (mat and mat._cachedLoc and mat._cachedLoc ~= "-") and mat._cachedLoc or "None / Secondary"
+    local remText = "Ready"
+    if item.short > 0 then
+        remText = Utils.formatInt(item.short)
+    elseif item.needsWithdraw and (item.withdrawNeeded or 0) > 0 then
+        local hasBank = (item.ownedBank or 0) > 0
+        local hasBob  = (item.ownedBob or 0) > 0
+        local srcStr  = (hasBank and hasBob and "Bank/BoB") or (hasBob and "BoB") or "Bank"
+        remText = string.format("Withdraw %s from %s", Utils.formatInt(item.withdrawNeeded), srcStr)
+    end
     local sub = string.format(
         "Owned: %s (Bag: %s, BoB: %s, Storage: %s, Bank: %s) | Req: %s | Remaining: %s",
         Utils.formatInt(item.owned),
@@ -556,7 +565,7 @@ function Tooltip.buildMaterialRowTooltip(item)
         Utils.formatInt(item.ownedStorage or 0),
         Utils.formatInt(item.ownedBank or 0),
         Utils.formatInt(item.required),
-        item.short > 0 and Utils.formatInt(item.short) or "Ready"
+        remText
     )
     local detail = string.format("Locations: %s", locStr)
     return title, sub, detail, Theme.COL_GOLD, objId

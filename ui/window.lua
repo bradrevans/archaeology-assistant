@@ -52,8 +52,9 @@ local DUPES_MODES = {
 }
 
 local MAT_FILTER_MODES = {
-    { id = "all",   label = "Show: All",        menuLabel = "All",        tooltip = "Show all materials required for your currently included artefacts." },
-    { id = "short", label = "Show: Short Only", menuLabel = "Short Only", tooltip = "Show only materials where your current holdings are short of what is required." }
+    { id = "all",        label = "Show: All",                menuLabel = "All",                tooltip = "Show all materials required for your currently included artefacts." },
+    { id = "short",      label = "Show: Short Only",         menuLabel = "Short Only",         tooltip = "Show only materials where your total owned count is short of what is required." },
+    { id = "actionable", label = "Show: Short / Bank / BoB", menuLabel = "Short / Bank / BoB", tooltip = "Show materials you are short of or still need to withdraw from your Bank / BoB." }
 }
 
 local COL_TARGET_ACTIONS = {
@@ -922,9 +923,9 @@ function Window:buildContentComponents(container, tabsContainer)
         "Show: All",
         "Choose which materials to display.",
         function()
-            local activeMode = self.tracker.shortOnly and "short" or "all"
+            local activeMode = self.tracker.matFilter or (self.tracker.shortOnly and "short" or "all")
             self:openDropdown(self.btnFilter, MAT_FILTER_MODES, activeMode, function(opt)
-                self.tracker:setShortOnly(opt.id == "short")
+                self.tracker:setMaterialFilter(opt.id)
                 self:refresh()
             end)
         end
@@ -3265,18 +3266,23 @@ function Window:populateMaterialRows(matList)
             rowUI.nameTxt.hidden = false
             rowUI.lvlTxt.hidden = false
             rowUI.locTxt.hidden = false
+            local canLoc = not (mat and mat.isArchMaterial == false)
             if rowUI.locateIcon then
-                local canLoc = not (mat and mat.isArchMaterial == false)
                 rowUI.locateIcon.setHidden(not canLoc)
                 rowUI.locateIcon.setActive(canLoc and self._activeLocateKey ~= nil and self._activeLocateKey == item.name)
                 rowUI.locateIcon.setHovered(canLoc and self._hoveredOnLocateBtn == true and self._hoveredTableTab == "materials" and self._hoveredTableRow == dataIdx)
+            end
+            local locX = canLoc and 235 or 209
+            if rowUI.locX ~= locX then
+                rowUI.locX = locX
+                rowUI.locTxt:SetPos(locX, rowUI.rowY + 2, 0, 0)
             end
             rowUI.progTxt.hidden = false
             rowUI.statusTxt.hidden = false
 
             rowUI.nameTxt.content = item.name
-            rowUI.lvlTxt.content = (mat and mat.isArchMaterial == false) and "-" or tostring((mat and mat.level) or 1)
-            rowUI.locTxt.content = (mat and mat._cachedLoc) or "-"
+            rowUI.lvlTxt.content = canLoc and tostring((mat and mat.level) or 1) or "-"
+            rowUI.locTxt.content = canLoc and ((mat and mat._cachedLoc) or "-") or "Secondary"
             rowUI.progTxt.content = string.format("%s / %s", Utils.formatInt(item.owned), Utils.formatInt(item.required))
 
             if item.short > 0 then
@@ -3286,6 +3292,16 @@ function Window:populateMaterialRows(matList)
                 rowUI.locTxt.colour = Theme.COL_MUTED
                 rowUI.progTxt.colour = (item.owned > 0) and Theme.COL_AMBER or Theme.COL_RED
                 rowUI.statusTxt.colour = (item.owned > 0) and Theme.COL_AMBER or Theme.COL_RED
+            elseif item.needsWithdraw then
+                local hasBank = (item.ownedBank or 0) > 0
+                local hasBob  = (item.ownedBob or 0) > 0
+                local srcLabel = (hasBank and hasBob and "Bank/BoB") or (hasBob and "In BoB") or "In Bank"
+                rowUI.statusTxt.content = srcLabel
+                rowUI.nameTxt.colour = Theme.COL_WHITE
+                rowUI.lvlTxt.colour = Theme.COL_CREAM
+                rowUI.locTxt.colour = Theme.COL_MUTED
+                rowUI.progTxt.colour = Theme.COL_CYAN
+                rowUI.statusTxt.colour = Theme.COL_CYAN
             else
                 rowUI.statusTxt.content = "Ready"
                 rowUI.nameTxt.colour = Theme.COL_GREEN
@@ -3513,7 +3529,15 @@ function Window:refresh()
     if self.btnDupes then
         self.btnDupes.setLabel(t:getDuplicatesLabel() or "Dupes: All")
     end
-    self.btnFilter.setLabel(t.shortOnly and "Show: Short Only" or "Show: All")
+    local matFilterMode = t.matFilter or (t.shortOnly and "short" or "all")
+    local matFilterLabel = "Show: All"
+    for _, opt in ipairs(MAT_FILTER_MODES) do
+        if opt.id == matFilterMode then
+            matFilterLabel = opt.label
+            break
+        end
+    end
+    self.btnFilter.setLabel(matFilterLabel)
     if self.btnSpots and self.overlay then
         self.btnSpots.setLabel(self.overlay.enabled and "Spots: On" or "Spots: Off")
         self.btnSpots.setActive(self.overlay.enabled)
