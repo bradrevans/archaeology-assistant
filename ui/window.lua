@@ -98,6 +98,16 @@ end
 
 local HUB_EVENT_ID = "arch_assistant_hub"
 local MOUNT_EVENT_ID = "arch_assistant_mount"
+
+local function canLocateArtefact(art)
+    if not art then return false end
+    if art.isTetracompass then return false end
+    local lowerName = string.lower(tostring(art.name or ""))
+    if string.find(lowerName, "tetracompass", 1, true) then
+        return false
+    end
+    return true
+end
 local RESIZE_EVENT_ID = "arch_assistant_resize"
 local VIEWPORT_ROW_SLOTS = 18
 
@@ -313,7 +323,7 @@ function Window:updateTableHover()
         local locX = self._artLocX or 202
         if localX >= (locX - 1) and localX <= (locX + 23) then
             local item = self.currentArtefacts and self.currentArtefacts[rowIdx]
-            if item and item.artefact then
+            if item and canLocateArtefact(item.artefact) then
                 overLocateBtn = true
                 local slotIdx = rowIdx - (self._lastArtFirstIdx or 1) + 1
                 local rowUI = self.artefactRows and self.artefactRows[slotIdx]
@@ -1344,7 +1354,7 @@ function Window:syncLocateTargetFromDB()
         end
         if kind == "artefact" and key and key ~= "" then
             local art = Artefacts.findRestoredByName(key) or Artefacts.findByName(key)
-            if art then
+            if art and canLocateArtefact(art) then
                 spec = Locations.getArtefactFocusSpec({ artefact = art })
             end
         elseif kind == "material" and key and key ~= "" then
@@ -1409,6 +1419,9 @@ function Window:toggleLocateTarget(kind, item)
     if not item then return end
     local spec
     if kind == "artefact" then
+        if not canLocateArtefact(item.artefact) then
+            return
+        end
         spec = Locations.getArtefactFocusSpec(item)
     else
         local mat = item.material
@@ -2395,7 +2408,7 @@ function Window:reflowDynamicContent(availW, forceReflow)
 
                         if row.locateIcon then
                             row.locateIcon.setPos(locX, rY + 2)
-                            row.locateIcon.setHidden((not locVisible) or (not row._hasItem))
+                            row.locateIcon.setHidden((not locVisible) or (not row._hasItem) or (row._canLocate == false))
                         end
                         row.locTxt:SetPos(locX + 26, rY + 2, 0, 0)
                         row.locTxt:SetSize(math.max(16, locW - 26), Theme.ROW_HEIGHT - 2, 0, 0)
@@ -3322,10 +3335,12 @@ function Window:populateArtefactRows(artList)
             rowUI.nameTxt.hidden = false
             rowUI.lvlTxt.hidden = false
             rowUI.locTxt.hidden = (self._artLocVisible == false)
+            local canLoc = canLocateArtefact(item.artefact)
+            rowUI._canLocate = canLoc
             if rowUI.locateIcon then
-                rowUI.locateIcon.setHidden(self._artLocVisible == false)
-                rowUI.locateIcon.setActive(self._activeLocateKey ~= nil and self._activeLocateKey == (item.artefact and item.artefact.name))
-                rowUI.locateIcon.setHovered(self._hoveredOnLocateBtn == true and self._hoveredTableTab == "artefacts" and self._hoveredTableRow == dataIdx)
+                rowUI.locateIcon.setHidden((self._artLocVisible == false) or (not canLoc))
+                rowUI.locateIcon.setActive(canLoc and self._activeLocateKey ~= nil and self._activeLocateKey == (item.artefact and item.artefact.name))
+                rowUI.locateIcon.setHovered(canLoc and self._hoveredOnLocateBtn == true and self._hoveredTableTab == "artefacts" and self._hoveredTableRow == dataIdx)
             end
             rowUI.ownedTxt.hidden = false
             rowUI.minusBg.hidden = false
