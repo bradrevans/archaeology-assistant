@@ -3121,7 +3121,7 @@ function Window:populateRibbonHub(parent)
 
     local itemHlOn = (not self.overlay) or (self.overlay.itemHighlightsEnabled ~= false)
     self.hubBtnItemHighlights = createHubButton(
-        itemHlOn and "Item Highlights: ON" or "Item Highlights: OFF",
+        itemHlOn and "UI Highlights: ON" or "UI Highlights: OFF",
         "Highlight teleport items, Dig Sites map targets, and dialog options while locating.",
         function()
             if self.overlay and self.overlay.toggleItemHighlights then
@@ -3559,7 +3559,7 @@ function Window:refreshHub()
     end
     if self.hubBtnItemHighlights and self.overlay then
         local hlOn = (self.overlay.itemHighlightsEnabled ~= false)
-        self.hubBtnItemHighlights.setLabel(hlOn and "Item Highlights: ON" or "Item Highlights: OFF")
+        self.hubBtnItemHighlights.setLabel(hlOn and "UI Highlights: ON" or "UI Highlights: OFF")
         self.hubBtnItemHighlights.setActive(hlOn)
     end
     if self.hubBtnLocateWindow then
