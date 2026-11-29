@@ -622,6 +622,71 @@ function Overlay:toggleOverheadCompact()
     return self:setOverheadCompact(not self.overheadCompact)
 end
 
+local function applyGuidanceOpacity(self)
+    local op = (self.guidanceOpacityPct or 100) / 100.0
+    local lineCol = Theme.makeColour(0.0, 1.0, 0.95, 0.95 * op)
+    local edgeCol = Theme.makeColour(0.0, 0.0, 0.0, 0.85 * op)
+    local bgCol   = Theme.makeColour(0.06, 0.09, 0.14, 0.90 * op)
+    local txtCol  = Theme.makeColour(0.38, 0.86, 1.00, op)
+
+    if self.focusLine then
+        for _, s in ipairs(self.focusLine.segs or {}) do
+            s.edge.colour = edgeCol
+            s.core.colour = lineCol
+        end
+        if self.focusLine.tDark then self.focusLine.tDark.colour = edgeCol end
+        if self.focusLine.tOut  then self.focusLine.tOut.colour  = lineCol end
+        if self.focusLine.tIn   then self.focusLine.tIn.colour   = bgCol end
+    end
+    if self.focusArrow then
+        for _, p in ipairs(self.focusArrow.pts or {}) do
+            if p.edge then p.edge.colour = edgeCol end
+            if p.core then p.core.colour = lineCol end
+        end
+        if self.focusArrow.lblBg then self.focusArrow.lblBg.colour = bgCol end
+        if self.focusArrow.lbl   then self.focusArrow.lbl.colour   = txtCol end
+    end
+end
+
+function Overlay:setItemHighlightsEnabled(enabled)
+    local nextVal = (enabled == true)
+    self.itemHighlightsEnabled = nextVal
+    DB.setBool("arch_item_highlights_enabled", nextVal)
+    if not nextVal then
+        if self.itemHighlight then self.itemHighlight:hideAll() end
+        self._hadFocusHighlight = false
+    elseif self.focusTarget then
+        self._forceInvHlScan = true
+    end
+    return nextVal
+end
+
+function Overlay:toggleItemHighlights()
+    return self:setItemHighlightsEnabled(not self.itemHighlightsEnabled)
+end
+
+function Overlay:setGuidanceEnabled(enabled)
+    local nextVal = (enabled == true)
+    self.guidanceEnabled = nextVal
+    DB.setBool("arch_guidance_enabled", nextVal)
+    if not nextVal then
+        self:hideFocusWidgets()
+    end
+    return nextVal
+end
+
+function Overlay:toggleGuidance()
+    return self:setGuidanceEnabled(not self.guidanceEnabled)
+end
+
+function Overlay:setGuidanceOpacity(pct)
+    local nextPct = normalizeOverheadOpacity(pct, 20)
+    self.guidanceOpacityPct = nextPct
+    DB.set("arch_guidance_opacity", nextPct)
+    applyGuidanceOpacity(self)
+    return nextPct
+end
+
 function Overlay.new(tracker)
     local self = setmetatable({}, Overlay)
     self.tracker       = tracker
@@ -639,6 +704,9 @@ function Overlay.new(tracker)
     local legacyOp = DB.get("arch_overhead_opacity", 100)
     self.overheadBgOpacityPct = normalizeOverheadOpacity(DB.get("arch_overhead_bg_opacity", legacyOp), 0)
     self.overheadTextOpacityPct = normalizeOverheadOpacity(DB.get("arch_overhead_text_opacity", legacyOp), 20)
+    self.itemHighlightsEnabled = DB.getBool("arch_item_highlights_enabled", true)
+    self.guidanceEnabled = DB.getBool("arch_guidance_enabled", true)
+    self.guidanceOpacityPct = normalizeOverheadOpacity(DB.get("arch_guidance_opacity", 100), 20)
 
     self:tryMount()
 
@@ -976,8 +1044,15 @@ function Overlay:updateFocusLogic(forceScan)
         elseif stage == "transition" then
             dlgTerms = buildDialogTerms(self.focusTarget, step)
         end
-        self.itemHighlight:update(itemPats, dlgTerms, self.focusTarget.mapDynIds, runInvScan)
-        self._hadFocusHighlight = true
+        if not self.itemHighlightsEnabled then
+            if self._hadFocusHighlight and self.itemHighlight then
+                self.itemHighlight:hideAll()
+                self._hadFocusHighlight = false
+            end
+        else
+            self.itemHighlight:update(itemPats, dlgTerms, self.focusTarget.mapDynIds, runInvScan)
+            self._hadFocusHighlight = true
+        end
     end
 end
 
@@ -1700,6 +1775,7 @@ function Overlay:ensureFocusWidgetsBuilt()
     if not self.mounted and not self:tryMount() then return false end
     ensureFocusLine(self)
     ensureFocusArrow(self)
+    applyGuidanceOpacity(self)
     return true
 end
 
@@ -1731,7 +1807,7 @@ local COS_WING = 0.819152 -- cos(35 deg)
 local SIN_WING = 0.573576 -- sin(35 deg)
 
 local function drawFocusGuidance(self, parentW, parentH)
-    if not self.focusTarget or not self.overlayRoot or not self.focusLine or not self.focusArrow then
+    if (not self.guidanceEnabled) or not self.focusTarget or not self.overlayRoot or not self.focusLine or not self.focusArrow then
         self:hideFocusWidgets()
         return
     end

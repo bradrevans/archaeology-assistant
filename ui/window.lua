@@ -2760,12 +2760,12 @@ function Window:populateRibbonHub(parent)
     self.hubBtnLevelFilter.setActive(curLvlMode ~= "all")
     curY = curY + 38
 
-    -- 4. Section: 3D WORLD OVERLAYS & LOCATE
-    queueHeader(curY, "3D WORLD OVERLAYS & LOCATE")
+    -- 4. Section: OVERHEAD SETTINGS
+    queueHeader(curY, "OVERHEAD SETTINGS")
     curY = curY + 22
 
     local spotsOn = self.overlay and self.overlay.enabled
-    self.hubBtnSpots = createHubButton(spotsOn and "3D Excavation Spots: ON" or "3D Excavation Spots: OFF", "Toggle 3D world overhead indicators and excavation spot highlights.", function()
+    self.hubBtnSpots = createHubButton(spotsOn and "Overheads: ON" or "Overheads: OFF", "Toggle world overhead indicators and excavation spot highlights.", function()
         if self.overlay and self.overlay.toggleEnabled then
             self.overlay:toggleEnabled()
             self:refreshHub()
@@ -2788,7 +2788,20 @@ function Window:populateRibbonHub(parent)
     )
     self.hubBtnOverheadCompact.setBounds(12, curY, -24, 26, 0, 0, 1.0, 0)
     self.hubBtnOverheadCompact.setActive(compactOn)
-    curY = curY + 30
+    curY = curY + 34
+
+    local ohSizeSliderY = curY
+    curY = curY + 42
+
+    local ohBgOpacitySliderY = curY
+    curY = curY + 42
+
+    local ohTextOpacitySliderY = curY
+    curY = curY + 46
+
+    -- 5. Section: LOCATE SETTINGS
+    queueHeader(curY, "LOCATE SETTINGS")
+    curY = curY + 22
 
     local locateMatsDropdown = nil
     local curLocateMatsId = (self.prioritiseCaches ~= false) and "caches" or "both"
@@ -2803,18 +2816,42 @@ function Window:populateRibbonHub(parent)
     )
     self.hubBtnPrioritiseCaches.setBounds(12, locateMatsBtnY, -24, 26, 0, 0, 1.0, 0)
     self.hubBtnPrioritiseCaches.setActive(curLocateMatsId == "caches")
+    curY = curY + 30
+
+    local itemHlOn = (not self.overlay) or (self.overlay.itemHighlightsEnabled ~= false)
+    self.hubBtnItemHighlights = createHubButton(
+        itemHlOn and "Item Highlights: ON" or "Item Highlights: OFF",
+        "Highlight teleport items, Dig Sites map targets, and dialog options while locating.",
+        function()
+            if self.overlay and self.overlay.toggleItemHighlights then
+                self.overlay:toggleItemHighlights()
+                self:refreshHub()
+            end
+        end
+    )
+    self.hubBtnItemHighlights.setBounds(12, curY, -24, 26, 0, 0, 1.0, 0)
+    self.hubBtnItemHighlights.setActive(itemHlOn)
+    curY = curY + 30
+
+    local guidanceOn = (not self.overlay) or (self.overlay.guidanceEnabled ~= false)
+    self.hubBtnGuidance = createHubButton(
+        guidanceOn and "World Guidance: ON" or "World Guidance: OFF",
+        "Show the world route line and directional arrow while locating.",
+        function()
+            if self.overlay and self.overlay.toggleGuidance then
+                self.overlay:toggleGuidance()
+                self:refreshHub()
+            end
+        end
+    )
+    self.hubBtnGuidance.setBounds(12, curY, -24, 26, 0, 0, 1.0, 0)
+    self.hubBtnGuidance.setActive(guidanceOn)
     curY = curY + 34
 
-    local ohSizeSliderY = curY
-    curY = curY + 42
-
-    local ohBgOpacitySliderY = curY
-    curY = curY + 42
-
-    local ohTextOpacitySliderY = curY
+    local guidanceOpacitySliderY = curY
     curY = curY + 46
 
-    -- 5. Section: CACHE & RESET
+    -- 6. Section: CACHE & RESET
     queueHeader(curY, "CACHE & RESET")
     curY = curY + 22
 
@@ -3091,7 +3128,7 @@ function Window:populateRibbonHub(parent)
         ohSizeSliderY,
         "Overhead Size",
         50, 150, 5, 100,
-        "Click anywhere along the bar, use - / +, or scroll the mouse wheel to resize 3D world overhead cards (50% - 150%).",
+        "Click anywhere along the bar, use - / +, or scroll the mouse wheel to resize world overhead cards (50% - 150%).",
         function() return (self.overlay and self.overlay.overheadSizePct) or 100 end,
         function(val)
             if self.overlay and self.overlay.setOverheadSize then
@@ -3124,6 +3161,20 @@ function Window:populateRibbonHub(parent)
         function(val)
             if self.overlay and self.overlay.setOverheadTextOpacity then
                 self.overlay:setOverheadTextOpacity(val)
+                self:refreshHub()
+            end
+        end
+    )
+
+    self.hubSliderGuidanceOpacity = buildHubSlider(
+        guidanceOpacitySliderY,
+        "Guidance Opacity",
+        20, 100, 5, 100,
+        "Click anywhere along the bar, use - / +, or scroll the mouse wheel to adjust world route line and arrow opacity (20% - 100%).",
+        function() return (self.overlay and self.overlay.guidanceOpacityPct) or 100 end,
+        function(val)
+            if self.overlay and self.overlay.setGuidanceOpacity then
+                self.overlay:setGuidanceOpacity(val)
                 self:refreshHub()
             end
         end
@@ -3185,7 +3236,7 @@ function Window:refreshHub()
     end
     if self.hubBtnSpots and self.overlay then
         local on = self.overlay.enabled
-        self.hubBtnSpots.setLabel(on and "3D Excavation Spots: ON" or "3D Excavation Spots: OFF")
+        self.hubBtnSpots.setLabel(on and "Overheads: ON" or "Overheads: OFF")
         self.hubBtnSpots.setActive(on)
     end
     if self.hubBtnOverheadCompact and self.overlay then
@@ -3206,6 +3257,16 @@ function Window:refreshHub()
         self.hubBtnPrioritiseCaches.setLabel(lbl)
         self.hubBtnPrioritiseCaches.setActive(cOnly)
     end
+    if self.hubBtnItemHighlights and self.overlay then
+        local hlOn = (self.overlay.itemHighlightsEnabled ~= false)
+        self.hubBtnItemHighlights.setLabel(hlOn and "Item Highlights: ON" or "Item Highlights: OFF")
+        self.hubBtnItemHighlights.setActive(hlOn)
+    end
+    if self.hubBtnGuidance and self.overlay then
+        local gOn = (self.overlay.guidanceEnabled ~= false)
+        self.hubBtnGuidance.setLabel(gOn and "World Guidance: ON" or "World Guidance: OFF")
+        self.hubBtnGuidance.setActive(gOn)
+    end
     if self.hubSliderOverheadSize and self.hubSliderOverheadSize.sync then
         self.hubSliderOverheadSize.sync()
     end
@@ -3214,6 +3275,9 @@ function Window:refreshHub()
     end
     if self.hubSliderOverheadTextOpacity and self.hubSliderOverheadTextOpacity.sync then
         self.hubSliderOverheadTextOpacity.sync()
+    end
+    if self.hubSliderGuidanceOpacity and self.hubSliderGuidanceOpacity.sync then
+        self.hubSliderGuidanceOpacity.sync()
     end
     if self.hubScrollView and self.hubScrollView.Refresh then
         self.hubScrollView:Refresh()

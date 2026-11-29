@@ -21,6 +21,9 @@ local GLOBAL_KEYS = {
     arch_overhead_bg_opacity = true,
     arch_overhead_text_opacity = true,
     arch_prioritise_caches = true,
+    arch_item_highlights_enabled = true,
+    arch_guidance_enabled = true,
+    arch_guidance_opacity = true,
     arch_last_error = true,
     arch_legacy_migrated = true,
 }
