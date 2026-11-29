@@ -121,4 +121,33 @@ function Artefacts.findByObj(obj)
     return Artefacts.findByName(name)
 end
 
+local DIG_SITE_CATEGORIES = {
+    ["kharid-et"]          = "Zarosian",
+    ["infernal source"]    = "Zamorakian",
+    ["everlight"]          = "Saradominist",
+    ["stormguard citadel"] = "Armadylean",
+    ["warforge!"]          = "Bandosian",
+    ["warforge"]           = "Bandosian",
+    ["orthen"]             = "Dragonkin",
+    ["senntisten"]         = "Senntisten",
+    ["daemonheim"]         = "Daemonheim",
+}
+
+--- Returns the Restoration Bench category (culture/dig site group) for an artefact.
+function Artefacts.getCategory(art)
+    if not art then return "Miscellaneous" end
+    if art.category and art.category ~= "" then return art.category end
+    if art.isTetracompass then return "Miscellaneous" end
+    local site = art.digSite
+    if (not site or site == "") and type(art.location) == "string" then
+        site = string.match(art.location, "%(([^()]+)%)%s*$")
+    end
+    if site and site ~= "" then
+        local mapped = DIG_SITE_CATEGORIES[string.lower(site)]
+        if mapped then return mapped end
+        return site
+    end
+    return "Miscellaneous"
+end
+
 return Artefacts

@@ -559,13 +559,14 @@ function Tooltip.buildArtefactRowTooltip(tracker, item)
     end
     local playerLvl = (tracker and tracker.getPlayerArchLevel and tracker:getPlayerArchLevel()) or 120
     local artLvl = art.level or 1
+    local categoryStr = Artefacts and Artefacts.getCategory and Artefacts.getCategory(art) or "Miscellaneous"
     local lvlWarnLine = (artLvl > playerLvl)
         and string.format("\nLevel Requirement: Lv %d required (Your Lv %d - Cannot gather yet)", artLvl, playerLvl)
         or ""
     if item.colNames and #item.colNames > 0 then
-        detail = string.format("Status: %s%s\nTargeted by: %s\n%s", statusStr, lvlWarnLine, table.concat(item.colNames, ", "), detail)
+        detail = string.format("Category: %s | Status: %s%s\nTargeted by: %s\n%s", categoryStr, statusStr, lvlWarnLine, table.concat(item.colNames, ", "), detail)
     else
-        detail = string.format("Status: %s%s\n%s", statusStr, lvlWarnLine, detail)
+        detail = string.format("Category: %s | Status: %s%s\n%s", categoryStr, statusStr, lvlWarnLine, detail)
     end
     return title, sub, detail, Theme.COL_GOLD, objId
 end

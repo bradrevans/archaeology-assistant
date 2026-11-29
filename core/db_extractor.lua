@@ -412,6 +412,9 @@ function DBExtractor.syncAll(Materials, Artefacts, Collections, Hotspots)
             for _, item in ipairs(c18) do
                 if type(item) ~= "number" and item.id and artByRestRowId[item.id] then
                     local art = artByRestRowId[item.id]
+                    if sName and sName ~= "" and (not art.digSite or art.digSite == "") then
+                        art.digSite = sName
+                    end
                     if (not art.location or art.location == "" or art.location == "Archaeology Dig Site") then
                         art.location = sName and string.format("%s (%s)", hName, sName) or hName
                     end
