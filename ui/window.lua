@@ -2788,7 +2788,16 @@ function Window:populateRibbonHub(parent)
     )
     self.hubBtnPrioritiseCaches.setBounds(12, locateMatsBtnY, -24, 26, 0, 0, 1.0, 0)
     self.hubBtnPrioritiseCaches.setActive(curLocateMatsId == "caches")
-    curY = curY + 38
+    curY = curY + 34
+
+    local ohSizeSliderY = curY
+    curY = curY + 42
+
+    local ohBgOpacitySliderY = curY
+    curY = curY + 42
+
+    local ohTextOpacitySliderY = curY
+    curY = curY + 46
 
     -- 5. Section: CACHE & RESET
     queueHeader(curY, "CACHE & RESET")
@@ -2943,6 +2952,168 @@ function Window:populateRibbonHub(parent)
         end
     )
 
+    local function buildHubSlider(yPos, labelPrefix, minVal, maxVal, stepVal, defaultVal, tooltipText, getVal, onChange)
+        local row = ui.Layer.new(targetContent)
+        row.clickthrough = false
+        row:SetPos(12, yPos)
+        row:SetSize(-24, 38, 1.0, 0)
+
+        local titleTxt = Widgets.createText(row, Theme.COL_CREAM, 0, 0, 0, 18, "", 0, 0, 1.0, 0)
+        local pui = prettyui or Theme.prettyui
+        local Sprites = pui and pui.Sprites or Theme.Sprites
+        local sliderSprites = Sprites and Sprites.SLIDER
+
+        local function makeArrowBtn(xPos, relX, spriteSet, fallbackChar, delta)
+            local hit = ui.Layer.new(row)
+            hit.clickthrough = false
+            hit:SetPos(xPos, 19, relX, 0)
+            hit:SetSize(18, 18)
+            if spriteSet and spriteSet.normal then
+                local sp = ui.Sprite.new(hit)
+                sp.spriteID = spriteSet.normal
+                sp.clickthrough = true
+                sp:SetPos(1, 1)
+                sp:SetSize(16, 16)
+            else
+                local bg = ui.Rectangle.new(hit)
+                bg.colour = Theme.COL_BTN_STEP
+                bg.fill = true
+                bg.clickthrough = true
+                bg:SetPos(0, 0)
+                bg:SetSize(18, 18)
+                Widgets.createText(hit, Theme.COL_GOLD, 5, 0, 12, 18, fallbackChar)
+            end
+            if hit.Subscribe and ui and ui.Hook and ui.Hook.ONCLICK then
+                hit:Subscribe(ui.Hook.ONCLICK, function()
+                    local nextVal = math.max(minVal, math.min(maxVal, getVal() + delta))
+                    onChange(nextVal)
+                    return false
+                end)
+            end
+            return hit
+        end
+
+        makeArrowBtn(0, 0, sliderSprites and sliderSprites.decrease, "-", -stepVal)
+        makeArrowBtn(-18, 1.0, sliderSprites and sliderSprites.increase, "+", stepVal)
+
+        local track = ui.Layer.new(row)
+        track.clickthrough = false
+        track:SetPos(22, 21)
+        track:SetSize(-44, 14, 1.0, 0)
+
+        local trackBg = ui.Rectangle.new(track)
+        trackBg.colour = Theme.makeColour(0.08, 0.07, 0.06, 0.96)
+        trackBg.fill = true
+        trackBg.clickthrough = true
+        trackBg:SetPos(0, 3)
+        trackBg:SetSize(0, 8, 1.0, 0)
+
+        local trackBorder = ui.Rectangle.new(track)
+        trackBorder.colour = Theme.makeColour(0.42, 0.35, 0.22, 0.90)
+        trackBorder.fill = false
+        trackBorder.clickthrough = true
+        trackBorder:SetPos(0, 3)
+        trackBorder:SetSize(0, 8, 1.0, 0)
+
+        local fillBar = ui.Rectangle.new(track)
+        fillBar.colour = Theme.COL_GOLD
+        fillBar.fill = true
+        fillBar.clickthrough = true
+        fillBar:SetPos(1, 4)
+        fillBar:SetSize(0, 6, 0.5, 0)
+
+        local thumb = ui.Rectangle.new(track)
+        thumb.colour = Theme.COL_CREAM
+        thumb.fill = true
+        thumb.clickthrough = true
+        thumb:SetPos(-3, 0, 0.5, 0)
+        thumb:SetSize(6, 14)
+
+        local function applyFromX(comp, x)
+            local w = (comp and comp.width and comp.width > 0) and comp.width or 140
+            local frac = math.max(0, math.min(1, (tonumber(x) or 0) / w))
+            local raw = minVal + frac * (maxVal - minVal)
+            local snapped = math.floor((raw / stepVal) + 0.5) * stepVal
+            snapped = math.max(minVal, math.min(maxVal, snapped))
+            onChange(snapped)
+        end
+
+        if track.Subscribe and ui and ui.Hook then
+            if ui.Hook.ONCLICK then
+                track:Subscribe(ui.Hook.ONCLICK, function(comp, x)
+                    applyFromX(comp, x)
+                    return false
+                end)
+            end
+            if ui.Hook.ONSCROLLWHEEL then
+                local onWheel = function(_, delta)
+                    local dir = (delta and delta > 0) and 1 or -1
+                    local nextVal = math.max(minVal, math.min(maxVal, getVal() + dir * stepVal))
+                    onChange(nextVal)
+                    return false
+                end
+                track:Subscribe(ui.Hook.ONSCROLLWHEEL, onWheel)
+                row:Subscribe(ui.Hook.ONSCROLLWHEEL, onWheel)
+            end
+        end
+
+        self:bindDelayedTooltip({ root = row }, labelPrefix, tooltipText, true)
+
+        local ctrl = {}
+        function ctrl.sync()
+            local cur = math.max(minVal, math.min(maxVal, getVal()))
+            local frac = (cur - minVal) / math.max(1, maxVal - minVal)
+            titleTxt.content = string.format("%s: %d%%", labelPrefix, cur)
+            titleTxt.colour = (cur ~= defaultVal) and Theme.COL_GOLD or Theme.COL_CREAM
+            fillBar:SetSize(0, 6, frac, 0)
+            thumb:SetPos(-3, 0, frac, 0)
+        end
+        ctrl.sync()
+        return ctrl
+    end
+
+    self.hubSliderOverheadSize = buildHubSlider(
+        ohSizeSliderY,
+        "Overhead Size",
+        50, 150, 5, 100,
+        "Click anywhere along the bar, use - / +, or scroll the mouse wheel to resize 3D world overhead cards (50% - 150%).",
+        function() return (self.overlay and self.overlay.overheadSizePct) or 100 end,
+        function(val)
+            if self.overlay and self.overlay.setOverheadSize then
+                self.overlay:setOverheadSize(val)
+                self:refreshHub()
+            end
+        end
+    )
+
+    self.hubSliderOverheadBgOpacity = buildHubSlider(
+        ohBgOpacitySliderY,
+        "Overhead Background",
+        0, 100, 5, 100,
+        "Click anywhere along the bar, use - / +, or scroll the mouse wheel to adjust background opacity (0% - 100%).",
+        function() return (self.overlay and self.overlay.overheadBgOpacityPct) or 100 end,
+        function(val)
+            if self.overlay and self.overlay.setOverheadBgOpacity then
+                self.overlay:setOverheadBgOpacity(val)
+                self:refreshHub()
+            end
+        end
+    )
+
+    self.hubSliderOverheadTextOpacity = buildHubSlider(
+        ohTextOpacitySliderY,
+        "Overhead Text",
+        20, 100, 5, 100,
+        "Click anywhere along the bar, use - / +, or scroll the mouse wheel to adjust text and icon opacity (20% - 100%).",
+        function() return (self.overlay and self.overlay.overheadTextOpacityPct) or 100 end,
+        function(val)
+            if self.overlay and self.overlay.setOverheadTextOpacity then
+                self.overlay:setOverheadTextOpacity(val)
+                self:refreshHub()
+            end
+        end
+    )
+
     self.hubDropdown = lvlDropdown and lvlDropdown.panel or nil
 
     if scrollHost and scrollHost.SetContentHeight then
@@ -3014,6 +3185,15 @@ function Window:refreshHub()
         end
         self.hubBtnPrioritiseCaches.setLabel(lbl)
         self.hubBtnPrioritiseCaches.setActive(cOnly)
+    end
+    if self.hubSliderOverheadSize and self.hubSliderOverheadSize.sync then
+        self.hubSliderOverheadSize.sync()
+    end
+    if self.hubSliderOverheadBgOpacity and self.hubSliderOverheadBgOpacity.sync then
+        self.hubSliderOverheadBgOpacity.sync()
+    end
+    if self.hubSliderOverheadTextOpacity and self.hubSliderOverheadTextOpacity.sync then
+        self.hubSliderOverheadTextOpacity.sync()
     end
     if self.hubScrollView and self.hubScrollView.Refresh then
         self.hubScrollView:Refresh()

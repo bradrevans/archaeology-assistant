@@ -467,7 +467,7 @@ local function createIndicatorWidget(root, fontQ)
 
     local pillBorder = ui.Rectangle.new(pill)
     pillBorder.colour = COL_GOLD
-    pillBorder.fill = true
+    pillBorder.fill = false
     pillBorder.clickthrough = true
     pillBorder:SetPos(0, 0)
     pillBorder:SetSize(DEFAULT_PILL_W, PILL_H)
@@ -536,6 +536,81 @@ local function createIndicatorWidget(root, fontQ)
     }
 end
 
+local function normalizeOverheadSize(val)
+    if val == "compact" then return 80 end
+    if val == "normal" then return 100 end
+    if val == "large" then return 125 end
+    local n = tonumber(val) or 100
+    if n <= 3.0 then n = math.floor(n * 100 + 0.5) end
+    n = math.max(50, math.min(150, math.floor(n + 0.5)))
+    return n
+end
+
+local function normalizeOverheadOpacity(val, minPct)
+    local floorPct = minPct or 0
+    local n = tonumber(val) or 100
+    if n > 0 and n <= 1.0 then n = math.floor(n * 100 + 0.5) end
+    n = math.max(floorPct, math.min(100, math.floor(n + 0.5)))
+    return n
+end
+
+function Overlay:getOverheadSizePreset()
+    local pct = self.overheadSizePct or 100
+    local scale = pct / 100.0
+    local iconSize = math.max(10, math.floor(20 * scale + 0.5))
+    local padX = math.max(4, math.floor(4 + 2 * scale + 0.5))
+    local padY = math.max(2, math.floor(2 + 1.5 * scale + 0.5))
+    local iconGap = math.max(3, math.floor(3 + 1 * scale + 0.5))
+    local rowPad = math.max(2, math.floor(3.5 - 1.0 * scale + 0.5))
+    local rowH = iconSize + rowPad
+    local textH = (pct <= 85 and 15) or (pct >= 115 and 19) or 18
+    local charW = (pct <= 85 and 6.9) or (pct >= 115 and 8.8) or 8.0
+    return {
+        pct      = pct,
+        scale    = scale,
+        rowH     = rowH,
+        iconSize = iconSize,
+        padX     = padX,
+        padY     = padY,
+        rightPad = padX,
+        textGap  = padX + iconSize + iconGap,
+        minW     = math.floor(105 * scale + 0.5),
+        maxW     = math.floor(250 * scale + 0.5),
+        textH    = textH,
+        charW    = charW,
+    }
+end
+
+function Overlay:invalidateWidgetLayouts()
+    for _, widget in pairs(self.widgets or {}) do
+        widget.lastRenderKey = nil
+    end
+end
+
+function Overlay:setOverheadSize(pct)
+    local nextPct = normalizeOverheadSize(pct)
+    self.overheadSizePct = nextPct
+    DB.set("arch_overhead_size", nextPct)
+    self:invalidateWidgetLayouts()
+    return nextPct
+end
+
+function Overlay:setOverheadBgOpacity(pct)
+    local nextPct = normalizeOverheadOpacity(pct, 0)
+    self.overheadBgOpacityPct = nextPct
+    DB.set("arch_overhead_bg_opacity", nextPct)
+    self:invalidateWidgetLayouts()
+    return nextPct
+end
+
+function Overlay:setOverheadTextOpacity(pct)
+    local nextPct = normalizeOverheadOpacity(pct, 20)
+    self.overheadTextOpacityPct = nextPct
+    DB.set("arch_overhead_text_opacity", nextPct)
+    self:invalidateWidgetLayouts()
+    return nextPct
+end
+
 function Overlay.new(tracker)
     local self = setmetatable({}, Overlay)
     self.tracker       = tracker
@@ -548,6 +623,10 @@ function Overlay.new(tracker)
 
     local savedEnabled = DB.get("arch_spots_enabled", 1)
     self.enabled = (savedEnabled ~= 0 and savedEnabled ~= false)
+    self.overheadSizePct = normalizeOverheadSize(DB.get("arch_overhead_size", 100))
+    local legacyOp = DB.get("arch_overhead_opacity", 100)
+    self.overheadBgOpacityPct = normalizeOverheadOpacity(DB.get("arch_overhead_bg_opacity", legacyOp), 0)
+    self.overheadTextOpacityPct = normalizeOverheadOpacity(DB.get("arch_overhead_text_opacity", legacyOp), 20)
 
     self:tryMount()
 
@@ -586,6 +665,8 @@ function Overlay:tryMount()
     end
     self.overlayRoot = root
     self.fontQ = (id and id.Font and (id.Font.MUSEO_SANS_13PT_BOLD or id.Font.MUSEO_SANS_15PT_REGULAR))
+    self.fontSmall = (id and id.Font and (id.Font.MUSEO_SANS_11PT_REGULAR or self.fontQ))
+    self.fontLarge = (id and id.Font and (id.Font.MUSEO_SANS_15PT_BOLD or id.Font.MUSEO_SANS_15PT_REGULAR or self.fontQ))
 
     self.mounted = true
     return true
@@ -1832,14 +1913,20 @@ function Overlay:onDraw()
 
                     -- Build lightweight key so slot text/layout only updates when spot data changes
                     local firstItem = spot.materials[1]
-                    local renderKey = string.format("%s|%d|%d|%d|%s|%s|%s",
+                    local sizePct = self.overheadSizePct or 100
+                    local bgOpPct = self.overheadBgOpacityPct or 100
+                    local fgOpPct = self.overheadTextOpacityPct or 100
+                    local renderKey = string.format("%s|%d|%d|%d|%s|%s|%s|%d|%d|%d",
                         tostring(spot.coordGrid.x or 0) .. "_" .. tostring(spot.coordGrid.z or 0),
                         numItems,
                         firstItem and (firstItem.short or 0) or 0,
                         firstItem and (firstItem.id or 0) or 0,
                         tostring(firstItem and firstItem.isFocusOnly == true),
                         tostring(hasArts),
-                        tostring(totalPossible)
+                        tostring(totalPossible),
+                        sizePct,
+                        bgOpPct,
+                        fgOpPct
                     )
 
                     local pillW = widget.lastPillW or 105
@@ -1850,9 +1937,19 @@ function Overlay:onDraw()
                         widget.lastRenderKey = renderKey
                         widget.lastSpotRef   = spot
 
+                        local sz = self:getOverheadSizePreset()
+                        local bgOp = bgOpPct / 100.0
+                        local fgOp = fgOpPct / 100.0
+                        local slotFont = (sizePct <= 85 and self.fontSmall)
+                            or (sizePct >= 115 and self.fontLarge)
+                            or self.fontQ
+                        local goldCol = Theme.makeColour(1.00, 0.82, 0.28, fgOp)
+                        local cyanCol = Theme.makeColour(0.38, 0.86, 1.00, fgOp)
+                        local bgCol   = Theme.makeColour(0.06, 0.09, 0.14, bgOp)
+
                         local pct      = math.floor((100 / totalPossible) + 0.5)
-                        local maxTextW = 60
-                        pillH = math.max(28, (numItems * ROW_H) + 6)
+                        local maxTextW = math.floor(60 * sz.scale + 0.5)
+                        pillH = math.max(sz.rowH + (sz.padY * 2), (numItems * sz.rowH) + (sz.padY * 2))
 
                         for s = 1, MAX_SLOTS_PER_INDICATOR do
                             local slot = widget.slots[s]
@@ -1862,22 +1959,29 @@ function Overlay:onDraw()
                                 local str
                                 if item.isFocusOnly then
                                     str = tostring(item.name)
-                                    slot.text.colour = item.isArtefact and COL_CYAN or COL_GOLD
+                                    slot.text.colour = item.isArtefact and cyanCol or goldCol
                                 elseif item.isArtefact then
                                     str = string.format("x%d %s", item.short, item.name)
-                                    slot.text.colour = COL_CYAN
+                                    slot.text.colour = cyanCol
                                 else
                                     str = string.format("x%d (%d%%)", item.short, pct)
-                                    slot.text.colour = COL_GOLD
+                                    slot.text.colour = goldCol
+                                end
+                                if slotFont and slot.text.font ~= slotFont then
+                                    slot.text.font = slotFont
                                 end
                                 slot.text.content = str
 
-                                local textW = measureTextWidth(str, slot.text.font, 8.0)
+                                local textW = measureTextWidth(str, slot.text.font, sz.charW)
                                 if textW > maxTextW then maxTextW = textW end
 
-                                local rowY = 3 + (s - 1) * ROW_H
-                                slot.icon:SetPos(6, rowY + 1)
-                                slot.text:SetPos(30, rowY + 2)
+                                local rowY = sz.padY + (s - 1) * sz.rowH
+                                local iconY = rowY + math.max(0, math.floor((sz.rowH - sz.iconSize) / 2))
+                                local textY = rowY + math.max(0, math.floor((sz.rowH - sz.textH) / 2))
+                                slot.icon:SetPos(sz.padX, iconY)
+                                slot.icon:SetSize(sz.iconSize, sz.iconSize)
+                                pcall(function() slot.icon.colour = Theme.makeColour(1, 1, 1, fgOp) end)
+                                slot.text:SetPos(sz.textGap, textY)
 
                                 if item.id and item.id > 0 and slot.currentObjId ~= item.id then
                                     pcall(function() slot.icon:SetAssociatedObject(item.id) end)
@@ -1892,9 +1996,9 @@ function Overlay:onDraw()
                             end
                         end
 
-                        pillW = math.max(105, math.min(240, maxTextW + 36))
+                        pillW = math.max(sz.minW, math.min(sz.maxW, maxTextW + sz.textGap + sz.rightPad))
                         for s = 1, numItems do
-                            widget.slots[s].text:SetSize(pillW - 32, 18)
+                            widget.slots[s].text:SetSize(pillW - sz.textGap - sz.rightPad, sz.textH)
                         end
 
                         sizeChanged = (widget.lastPillW ~= pillW or widget.lastPillH ~= pillH)
@@ -1906,12 +2010,22 @@ function Overlay:onDraw()
                             widget.pillBg:SetSize(pillW - 2, pillH - 2)
                         end
 
-                        local accentCol = hasArts and COL_CYAN or COL_GOLD
-                        widget.pillBorder.colour = accentCol
-                        widget.pinP1.colour      = accentCol
-                        widget.pinP2.colour      = accentCol
-                        widget.pinP3.colour      = accentCol
-                        widget.pinP4.colour      = accentCol
+                        local hideBox = (bgOpPct <= 0)
+                        local boxAccentCol = hasArts
+                            and Theme.makeColour(0.38, 0.86, 1.00, bgOp)
+                            or Theme.makeColour(1.00, 0.82, 0.28, bgOp)
+                        widget.pillBg.hidden     = hideBox
+                        widget.pillBorder.hidden = hideBox
+                        widget.pinP1.hidden      = hideBox
+                        widget.pinP2.hidden      = hideBox
+                        widget.pinP3.hidden      = hideBox
+                        widget.pinP4.hidden      = hideBox
+                        widget.pillBg.colour     = bgCol
+                        widget.pillBorder.colour = boxAccentCol
+                        widget.pinP1.colour      = boxAccentCol
+                        widget.pinP2.colour      = boxAccentCol
+                        widget.pinP3.colour      = boxAccentCol
+                        widget.pinP4.colour      = boxAccentCol
                     end
 
                     local pillX = sx - (pillW / 2)
