@@ -8,7 +8,7 @@ local Hotkeys = {}
 Hotkeys.CONFIG = {
     window       = { dbKey = "arch_hotkey_window",        defaultSpec = "ctrl+alt+A", label = "Window" },
     overheads    = { dbKey = "arch_hotkey_overheads",     defaultSpec = "ctrl+alt+O", label = "Overheads" },
-    guidance     = { dbKey = "arch_hotkey_guidance",      defaultSpec = "ctrl+alt+R", label = "Guidance" },
+    guidance     = { dbKey = "arch_hotkey_guidance",      defaultSpec = "ctrl+alt+R", label = "Route" },
     locateWindow = { dbKey = "arch_hotkey_locate_window", defaultSpec = "ctrl+alt+L", label = "Locate Window" },
 }
 
@@ -224,7 +224,7 @@ function Hotkeys.handleKeyDown(window, ev)
             window:refreshHub()
             if window.overlay.showToast then
                 window.overlay:showToast(
-                    on and "Archaeology Assistant: World Guidance ON" or "Archaeology Assistant: World Guidance OFF",
+                    on and "Archaeology Assistant: Route ON" or "Archaeology Assistant: Route OFF",
                     on and "on" or "off"
                 )
             end

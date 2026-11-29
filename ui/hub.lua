@@ -327,7 +327,7 @@ function Hub.populate(self, parent)
 
     local guidanceOn = (not self.overlay) or (self.overlay.guidanceEnabled ~= false)
     self.hubBtnGuidance = createHubButton(
-        guidanceOn and "World Guidance: ON" or "World Guidance: OFF",
+        guidanceOn and "Route: ON" or "Route: OFF",
         "Show the world route line and directional arrow while locating.",
         function()
             if self.overlay and self.overlay.toggleGuidance then
@@ -659,7 +659,7 @@ function Hub.populate(self, parent)
 
     self.hubSliderGuidanceOpacity = buildHubSlider(
         guidanceOpacitySliderY,
-        "Guidance Opacity",
+        "Route Opacity",
         20, 100, 5, 100,
         "Click anywhere along the bar or use - / + to adjust world route line and arrow opacity (20% - 100%).",
         function() return (self.overlay and self.overlay.guidanceOpacityPct) or 100 end,
@@ -760,7 +760,7 @@ function Hub.refresh(self)
     end
     if self.hubBtnGuidance and self.overlay then
         local gOn = (self.overlay.guidanceEnabled ~= false)
-        self.hubBtnGuidance.setLabel(gOn and "World Guidance: ON" or "World Guidance: OFF")
+        self.hubBtnGuidance.setLabel(gOn and "Route: ON" or "Route: OFF")
         self.hubBtnGuidance.setActive(gOn)
     end
     if self.hubSliderOverheadSize and self.hubSliderOverheadSize.sync then
