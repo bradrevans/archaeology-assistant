@@ -40,7 +40,7 @@ An official **RuneScape 3 Client API** plugin (Lua 5.4.8) that scans your invent
     - **Proportional Artefact & Location Columns + Locate Button**: Displays a clickable **Locate** button alongside the excavation hotspot and dig site for every artefact (e.g. `Venator remains (Kharid-et)`), with **Artefact** and **Location** sharing resize width proportionally.
     - **Source, Status & Duplicate Dropdown Filters**: Dedicated toolbar dropdowns with hover tooltips for source (`Show: All`, `Tracked`, `Owned`), repair readiness **Status** (`Status: All`, `Ready`, `Missing Mats`, `Missing Artefact`, `Excluded`), and duplicate handling (`Dupes: All`, `Dupes: 1x`, `Include: 0`).
     - Displays in-game item icons alongside artefact names.
-    - Hovering any row displays a rich floating tooltip with an enlarged (32x32) in-game item sprite, location, restoration XP, Chronotes, targeted collection sources, and the complete materials recipe with live `owned / required` quantities scaled to your target count.
+    - Hovering any row displays a rich floating tooltip with an enlarged (32x32) in-game item sprite, location, workbench category, restoration XP, Chronotes, targeted collection sources, and the complete materials recipe with live `owned / required` quantities scaled to your target count.
     - Direct **Include** quantity controls (**`+` / `-`** steppers and click-to-edit numeric input, with `0` cleanly excluding an artefact from material calculations).
     - Summary tiles showing total included artefacts, immediately restorable count, total potential Archaeology XP, and Chronotes.
   - **Materials Tab (Third)**:
@@ -50,13 +50,15 @@ An official **RuneScape 3 Client API** plugin (Lua 5.4.8) that scans your invent
     - Displays required excavation `Lvl`, clickable **Locate** button + material cache / dig site `Location`, `Owned / Req` progress, and `Short` deficit.
     - **Show Filter Dropdown & Withdrawal Status** (`Show: All`, `Short Only`, `Short / Bank / BoB`) to focus on missing items or materials you need to withdraw from your Bank / Waterfiend BoB.
 - **Step-by-Step Locate & Multi-Stage Navigation (Artefacts & Materials)**:
-  - **Per-Row Locate Toggle**: Click the **Locate** button next to any artefact or Archaeology material location to start guided navigation.
-  - **Companion `Locating` Window (`ui/locate_window.lua`)**: Opens in its own movable, resizable, scrollable `PrettyUI` window displaying the item icon, colour-coded item title (**Cyan** for artefacts, **Gold** for materials), light-yellow location/source subtitle, and live step instructions with tile distance. Your active target persists across sessions in `PersistentDB`, auto-clears once your needed count reaches `0`, and stops when you close the `Locating` window or click **Locate** again.
-  - **Teleport, Dig Sites Map & Dialog Highlighting (`ui/item_highlight.lua`)**: Highlights travel items (such as the Archaeology journal, Master archaeologist's outfit, Archaeology teleports, Ring of kinship, and Slayer cape) in both your **Backpack** and **Worn Equipment**, highlights your target dig site on the **Dig Sites map** (`667:11`), and highlights the matching destination/portal option in choice dialogs.
-  - **Multi-Stage Sub-Zone Routing & 3D World Guidance (`data/locations.lua`, `core/nav_memory.lua`)**: Routes through multi-room and multi-floor dig site transitions (doors, lifts, stairs, portals, gravitational cores, and Orthen teleportation devices) across all dig sites and overworld caches using a directional chevron arrow + tile distance at long range (`> 30` tiles or off-screen), a 3D world line within `6–30` tiles, and colour-coded overhead indicators right at the spot (`<= 5` tiles), while remembering live spot coordinates via `NavMemory`.
-  - **Material Cache Priority Setting**: Toggle **Locate Mats: Caches Only** vs. **Locate Mats: Caches + Hotspots** in the Ribbon Bar Plugin Hub to choose whether locating materials guides exclusively to 100% gather-chance Material Caches or includes excavation hotspots.
+  - **Per-Row Locate Toggle**: Click the **Locate** button next to any artefact or Archaeology material location to start guided navigation (disabled for Tetracompass artefacts).
+  - **Companion `Locating` Window (`ui/locate_window.lua`)**: Opens in its own movable, resizable, scrollable `PrettyUI` window displaying the item icon, colour-coded item title (**Cyan** for artefacts, **Gold** for materials), light-yellow location/source subtitle, and live step instructions with tile distance. Your active target persists across sessions in `PersistentDB`, auto-clears once your needed count reaches `0`, and stops when you close the `Locating` window or click **Locate** again (toggleable via the Plugin Hub or hotkey).
+  - **UI Highlights (`ui/item_highlight.lua`)**: Highlights travel items (such as the Archaeology journal, Master archaeologist's outfit, Archaeology teleports, Ring of kinship, and Slayer cape) in both your **Backpack** and **Worn Equipment**, highlights your target dig site on the **Dig Sites map** (`667:11`), and highlights the matching destination/portal option in choice dialogs.
+  - **Multi-Stage Sub-Zone Routing & 3D World Route (`data/locations.lua`, `core/nav_memory.lua`)**: Routes through multi-room and multi-floor dig site transitions (doors, lifts, stairs, portals, gravitational cores, and Orthen teleportation devices) across all dig sites and overworld caches using a directional chevron arrow + tile distance at long range (`> 30` tiles or off-screen), a 3D world line within `6–30` tiles, and colour-coded overhead indicators right at the spot (`<= 5` tiles), while remembering live spot coordinates via `NavMemory` (toggleable via **Route** in the Plugin Hub, with an adjustable **Route Opacity** slider).
+  - **Material Cache Priority Setting**: Use the **Locate Mats** dropdown in the Ribbon Bar Plugin Hub to choose between **Caches Only** and **Caches + Hotspots**.
+- **Custom Hotkeys & Toast Alerts (`ui/hotkeys.lua`)**:
+  - Customizable keybinds in the Plugin Hub for toggling the **Window**, **Overheads**, **Route**, and **Locate Window**, with top-of-screen toast notifications rendered above all UI windows.
 - **In-Game Excavation Spot Highlighting & Overhead Deficit Indicators (Artefacts & Materials)**:
-  - Scans nearby active world objects (`LocList`) for **Material Caches** (`Material cache (...)`) and **Excavation Hotspots** (including **covered** excavation spots via `parentConfig` fallback) yielding materials or artefacts you currently need.
+  - Scans nearby active world objects (`LocList`) for **Material Caches** (`Material cache (...)`) and **Excavation Hotspots** (including **covered** excavation spots via `parentConfig` fallback) yielding materials or artefacts you currently need, with **Compact Overheads** mode and customizable size, background opacity, and text opacity sliders in the Plugin Hub.
   - **Shows Needed Artefacts Overhead by Name**: If an excavation hotspot yields an artefact required for your tracked collections or inclusion plan, and you do not already have enough damaged or repaired copies, the artefact appears directly on the overhead badge with its in-game item icon and cyan label displaying the artefact name (e.g. `x1 Venator dagger`).
   - **Visually Unique Styling**: Hotspots yielding needed artefacts feature a distinct, vibrant **Cyan** border and downward pointer chevron so you can identify needed artefact spots across the dig site at a glance.
   - Overhead indicators display each obtainable needed material with its in-game item sprite, live deficit quantity, and percentage likelihood based on the spot's material pool (e.g. `100%` for material caches, `25%` for 4-material hotspots).
@@ -88,6 +90,9 @@ The codebase follows **SOLID** and **DRY** principles with small, single-respons
   - [`core/noticeboard_scanner.lua`](core/noticeboard_scanner.lua) — `VarPlayer.COLLECTION_*` and `config.Achievement` collector sync engine (gated on Archaeology Journal or Guild noticeboard proximity)
   - [`core/chat_parser.lua`](core/chat_parser.lua) — Sign of the Porter, Grace of the Elves, Imp-Souled, Boon of Crondis, Straight Flush, collector hand-in, and excavation discovery chat parser
   - [`core/nav_memory.lua`](core/nav_memory.lua) — Account-scoped runtime coordinate cache persisting discovered hotspot and material cache locations in `PersistentDB`
+  - [`core/collection_tracker.lua`](core/collection_tracker.lua) — Collection tracking targets, submission state, and collector completion helpers
+  - [`core/deficit_calculator.lua`](core/deficit_calculator.lua) — Artefact inclusion, readiness, and material deficit calculation engine
+  - [`core/spot_scanner.lua`](core/spot_scanner.lua) — World `LocList` excavation hotspot and material cache scanner and filter logic
 - **`data/` — Slimmed Runtime Shells, Navigation Graph & Wiki Extras**:
   - [`data/materials.lua`](data/materials.lua) — Runtime shell populated by `DBExtractor.syncAll()`
   - [`data/artefacts.lua`](data/artefacts.lua) — Runtime shell + `Artefacts.CHRONOTES` lookup (45 entries not exposed on `DBRow`s)
@@ -98,10 +103,15 @@ The codebase follows **SOLID** and **DRY** principles with small, single-respons
   - [`ui/theme.lua`](ui/theme.lua) — Shared colour palette, layout constants, font resolution, and text wrapping height measurement
   - [`ui/tooltip.lua`](ui/tooltip.lua) — Floating tooltip component and tooltip content builders for collections, artefacts, materials, and sync badges
   - [`ui/widgets.lua`](ui/widgets.lua) — Reusable UI component factories (toolbar buttons, locate buttons, sync badges, collector sync pill, table rows, resize handles)
-  - [`ui/window.lua`](ui/window.lua) — Main `PrettyUI` movable, resizable, scrollable 3-tab window, dropdown menus, and Ribbon Bar hub
+  - [`ui/window.lua`](ui/window.lua) — Main `PrettyUI` movable, resizable, scrollable 3-tab window, dropdown menus, and lifecycle coordinator
+  - [`ui/hub.lua`](ui/hub.lua) — Ribbon Bar Plugin Hub settings panel, sliders, hotkey capture buttons, and delayed tooltips
+  - [`ui/tables.lua`](ui/tables.lua) — Virtualized table builders, row pools, and inline numeric inputs for Collections, Artefacts, and Materials
+  - [`ui/hotkeys.lua`](ui/hotkeys.lua) — Custom keybind registry, capture flow, and `Event.KeyDown` dispatcher
+  - [`ui/locate_controller.lua`](ui/locate_controller.lua) — Active Locate target state, persistence, and `Locating` window synchronization
   - [`ui/locate_window.lua`](ui/locate_window.lua) — Movable, resizable, scrollable `PrettyUI` companion window for active Locate navigation
   - [`ui/item_highlight.lua`](ui/item_highlight.lua) — Two-phase Backpack, Worn Equipment, Dig Sites map (`667:11`), and choice-dialog highlighter
-  - [`ui/overlay.lua`](ui/overlay.lua) — In-game 3D world spot highlighter, overhead deficit/focus indicators, and 3D route line / directional arrow renderer
+  - [`ui/overlay.lua`](ui/overlay.lua) — In-game 3D world spot highlighter and overhead deficit/focus indicator manager
+  - [`ui/guidance_renderer.lua`](ui/guidance_renderer.lua) — 3D world route line, directional chevron arrow, and top-layer toast renderer
 
 ### Cross-Platform Python Toolchain (Excluded from Plugin Bundle)
 All build, Wiki data scraping, validation, deployment, and Mod.io packaging tasks are written in standard-library **Python 3.10+** (`manage.py` and `scripts/*.py`) so they run identically on **Windows, macOS, and Linux** without external pip dependencies:
@@ -149,7 +159,7 @@ python manage.py package
 This command:
 1. Validates `plugin.json` fields, manifest dependencies, Lua brace balance, `require(...)` resolution, and Wiki data cross-references.
 2. Stages a clean production bundle in `dist/archaeology-assistant/` excluding all build scripts and documentation.
-3. Compresses the bundle into `dist/archaeology-assistant-v1.0.6.zip` with forward-slash relative paths and verifies that `main.lua` and `plugin.json` sit strictly at the root of the ZIP archive.
+3. Compresses the bundle into `dist/archaeology-assistant-v1.1.0.zip` with forward-slash relative paths and verifies that `main.lua` and `plugin.json` sit strictly at the root of the ZIP archive.
 
 ### 5. Enable, Permissions & Reload in the RS3 Client
 1. In the Beta lobby, click **Import Save** to copy your live character into the Beta world, then enter the game.
