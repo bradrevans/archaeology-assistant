@@ -666,6 +666,8 @@ function Overlay:onLogic()
         self._toastTicks = self._toastTicks - 1
         if self._toastTicks <= 0 and self.toastRoot and not self.toastRoot.hidden then
             self.toastRoot.hidden = true
+        elseif self.toastRoot and not self.toastRoot.hidden and self.toastRoot.MoveToFront then
+            pcall(function() self.toastRoot:MoveToFront() end)
         end
     end
 
@@ -1459,6 +1461,18 @@ function Overlay:destroy()
     self.focusBanner = nil
     self.focusLine   = nil
     self.focusArrow  = nil
+    if self.toastRoot then
+        pcall(function()
+            self.toastRoot.hidden = true
+            if self.toastRoot.Destroy then
+                self.toastRoot:Destroy()
+            end
+        end)
+        self.toastRoot = nil
+        self.toastBg = nil
+        self.toastBorder = nil
+        self.toastTxt = nil
+    end
     if self.overlayRoot then
         pcall(function()
             self.overlayRoot.hidden = true

@@ -81,7 +81,8 @@ local function ensureToastWidget(self)
     if self.toastRoot then return self.toastRoot end
     if not self.mounted and not self:tryMount() then return nil end
 
-    local root = ui.Layer.new(self.overlayRoot)
+    local parent = (Theme.resolveParent and Theme.resolveParent()) or self.parent or self.overlayRoot
+    local root = ui.Layer.new(parent)
     root.clickthrough = true
     root.hidden = true
     root:SetPos(-150, 56, 0.5, 0)
