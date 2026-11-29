@@ -611,6 +611,17 @@ function Overlay:setOverheadTextOpacity(pct)
     return nextPct
 end
 
+function Overlay:setOverheadCompact(enabled)
+    local nextVal = (enabled == true)
+    self.overheadCompact = nextVal
+    DB.setBool("arch_overhead_compact", nextVal)
+    return nextVal
+end
+
+function Overlay:toggleOverheadCompact()
+    return self:setOverheadCompact(not self.overheadCompact)
+end
+
 function Overlay.new(tracker)
     local self = setmetatable({}, Overlay)
     self.tracker       = tracker
@@ -623,6 +634,7 @@ function Overlay.new(tracker)
 
     local savedEnabled = DB.get("arch_spots_enabled", 1)
     self.enabled = (savedEnabled ~= 0 and savedEnabled ~= false)
+    self.overheadCompact = DB.getBool("arch_overhead_compact", false)
     self.overheadSizePct = normalizeOverheadSize(DB.get("arch_overhead_size", 100))
     local legacyOp = DB.get("arch_overhead_opacity", 100)
     self.overheadBgOpacityPct = normalizeOverheadOpacity(DB.get("arch_overhead_bg_opacity", legacyOp), 0)
@@ -1887,7 +1899,37 @@ function Overlay:onDraw()
         return
     end
 
-    local drawCount = math.min(MAX_INDICATORS, #self.activeSpots)
+    local spotsToDraw = self.activeSpots
+    if self.overheadCompact and #self.activeSpots > 1 then
+        local grouped = {}
+        for _, spot in ipairs(self.activeSpots) do
+            local isDup = false
+            if not spot.isCache then
+                local key = spot.spotKey or spot.name or ""
+                local cg = spot.coordGrid
+                for _, kept in ipairs(grouped) do
+                    if not kept.isCache then
+                        local kKey = kept.spotKey or kept.name or ""
+                        if kKey == key and cg and kept.coordGrid
+                            and (cg.level == nil or kept.coordGrid.level == nil or cg.level == kept.coordGrid.level)
+                            and computeDistSq(cg, kept.coordGrid) <= 196 then
+                            isDup = true
+                            break
+                        end
+                    end
+                end
+            end
+            if not isDup then
+                table.insert(grouped, spot)
+                if #grouped >= MAX_INDICATORS then
+                    break
+                end
+            end
+        end
+        spotsToDraw = grouped
+    end
+
+    local drawCount = math.min(MAX_INDICATORS, #spotsToDraw)
     for i = drawCount + 1, #self.widgets do
         if self.widgets[i] and self.widgets[i].root then
             self.widgets[i].root.hidden = true
@@ -1896,7 +1938,7 @@ function Overlay:onDraw()
 
     for i = drawCount, 1, -1 do
         local widget = self.widgets[i]
-        local spot   = self.activeSpots[i]
+        local spot   = spotsToDraw[i]
 
         if spot and spot.coordGrid and isEntityAlive(spot.entity) then
             local overheadPos = projectToScreen(spot.entity, spot.coordGrid, 850)

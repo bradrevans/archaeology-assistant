@@ -15,6 +15,7 @@ local GLOBAL_KEYS = {
     arch_loc_win_h = true,
     arch_active_tab = true,
     arch_spots_enabled = true,
+    arch_overhead_compact = true,
     arch_overhead_size = true,
     arch_overhead_opacity = true,
     arch_overhead_bg_opacity = true,

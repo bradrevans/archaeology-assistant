@@ -2775,6 +2775,21 @@ function Window:populateRibbonHub(parent)
     self.hubBtnSpots.setActive(spotsOn)
     curY = curY + 30
 
+    local compactOn = self.overlay and self.overlay.overheadCompact == true
+    self.hubBtnOverheadCompact = createHubButton(
+        compactOn and "Compact Overheads: ON" or "Compact Overheads: OFF",
+        "When ON, shows only one overhead card per nearby excavation hotspot group (material caches remain shown individually so you can see which are active).",
+        function()
+            if self.overlay and self.overlay.toggleOverheadCompact then
+                self.overlay:toggleOverheadCompact()
+                self:refreshHub()
+            end
+        end
+    )
+    self.hubBtnOverheadCompact.setBounds(12, curY, -24, 26, 0, 0, 1.0, 0)
+    self.hubBtnOverheadCompact.setActive(compactOn)
+    curY = curY + 30
+
     local locateMatsDropdown = nil
     local curLocateMatsId = (self.prioritiseCaches ~= false) and "caches" or "both"
     local curLocateMatsEntry = findModeEntry(LOCATE_MATS_MODES, curLocateMatsId)
@@ -3172,6 +3187,11 @@ function Window:refreshHub()
         local on = self.overlay.enabled
         self.hubBtnSpots.setLabel(on and "3D Excavation Spots: ON" or "3D Excavation Spots: OFF")
         self.hubBtnSpots.setActive(on)
+    end
+    if self.hubBtnOverheadCompact and self.overlay then
+        local cOn = (self.overlay.overheadCompact == true)
+        self.hubBtnOverheadCompact.setLabel(cOn and "Compact Overheads: ON" or "Compact Overheads: OFF")
+        self.hubBtnOverheadCompact.setActive(cOn)
     end
     if self.hubBtnPrioritiseCaches then
         local cOnly = (self.prioritiseCaches ~= false)
