@@ -216,6 +216,18 @@ if Event and Event.Logic and Event.Logic.Subscribe then
     end)
 end
 
+if Event and Event.KeyDown and Event.KeyDown.Subscribe then
+    Event.KeyDown.Subscribe("arch_assistant_keydown", function(ev)
+        xpcall(function()
+            if window and window.handleKeyDown then
+                window:handleKeyDown(ev)
+            end
+        end, function(e)
+            recordError("onKeyDown", e)
+        end)
+    end)
+end
+
 -- Global shutdown hook called automatically by the RS3 client when disabling or closing
 function PluginShutdown()
     if Event and Event.InventoryAdded and Event.InventoryAdded.Unsubscribe then
@@ -235,6 +247,9 @@ function PluginShutdown()
     end
     if Event and Event.Logic and Event.Logic.Unsubscribe then
         pcall(function() Event.Logic.Unsubscribe("arch_assistant_collector_scan") end)
+    end
+    if Event and Event.KeyDown and Event.KeyDown.Unsubscribe then
+        pcall(function() Event.KeyDown.Unsubscribe("arch_assistant_keydown") end)
     end
     if window and window.shutdown then
         pcall(function() window:shutdown() end)

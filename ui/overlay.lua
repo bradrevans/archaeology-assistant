@@ -1079,7 +1079,83 @@ function Overlay:setFocusTarget(spec)
     end
 end
 
+local function ensureToastWidget(self)
+    if self.toastRoot then return self.toastRoot end
+    if not self.mounted and not self:tryMount() then return nil end
+
+    local root = ui.Layer.new(self.overlayRoot)
+    root.clickthrough = true
+    root.hidden = true
+    root:SetPos(-150, 56, 0.5, 0)
+    root:SetSize(300, 28)
+
+    local bg = ui.Rectangle.new(root)
+    bg.colour = Theme.makeColour(0.06, 0.08, 0.11, 0.94)
+    bg.fill = true
+    bg.clickthrough = true
+    bg:SetPos(0, 0)
+    bg:SetSize(0, 0, 1.0, 1.0)
+
+    local border = ui.Rectangle.new(root)
+    border.colour = COL_GOLD
+    border.fill = false
+    border.clickthrough = true
+    border:SetPos(0, 0)
+    border:SetSize(0, 0, 1.0, 1.0)
+
+    local txt = ui.Text.new(root)
+    txt.font = self.fontQ or (id and id.Font and id.Font.MUSEO_SANS_15PT_REGULAR)
+    txt.colour = Theme.COL_WHITE
+    txt.maxLines = 1
+    txt.clickthrough = true
+    if ui.AlignMode then
+        pcall(function()
+            txt.alignHorizontal = ui.AlignMode.CENTRE
+            txt.alignVertical = ui.AlignMode.CENTRE
+        end)
+    end
+    txt:SetPos(8, 3)
+    txt:SetSize(-16, 22, 1.0, 0)
+
+    self.toastRoot = root
+    self.toastBg = bg
+    self.toastBorder = border
+    self.toastTxt = txt
+    return root
+end
+
+function Overlay:showToast(text, state)
+    local root = ensureToastWidget(self)
+    if not root or not self.toastTxt then return end
+    local msg = tostring(text or "")
+    local col = COL_GOLD
+    if state == "on" then
+        col = Theme.COL_GREEN or COL_CYAN
+    elseif state == "off" then
+        col = Theme.COL_AMBER or COL_GOLD
+    elseif state == "info" then
+        col = COL_CYAN
+    end
+
+    local w = math.max(190, math.min(440, measureTextWidth(msg, self.toastTxt.font, 8.2) + 28))
+    root:SetPos(-math.floor(w / 2), 56, 0.5, 0)
+    root:SetSize(w, 28)
+    self.toastBorder.colour = col
+    self.toastTxt.colour = col
+    self.toastTxt.content = msg
+    root.hidden = false
+    if root.MoveToFront then pcall(function() root:MoveToFront() end) end
+    self._toastTicks = 85
+end
+
 function Overlay:onLogic()
+    if self._toastTicks and self._toastTicks > 0 then
+        self._toastTicks = self._toastTicks - 1
+        if self._toastTicks <= 0 and self.toastRoot and not self.toastRoot.hidden then
+            self.toastRoot.hidden = true
+        end
+    end
+
     local forcedFocus = (self._forceFocusUpdate == true)
     if forcedFocus then
         self._forceFocusUpdate = false

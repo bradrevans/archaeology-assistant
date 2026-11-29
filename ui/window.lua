@@ -68,6 +68,103 @@ local LOCATE_MATS_MODES = {
     { id = "both",   label = "Locate Mats: Caches + Hotspots",  menuLabel = "Caches + Hotspots",  tooltip = "Include excavation hotspots as well as Material Caches when locating a material." }
 }
 
+local HOTKEY_CONFIG = {
+    window       = { dbKey = "arch_hotkey_window",        defaultSpec = "ctrl+alt+A", label = "Window" },
+    overheads    = { dbKey = "arch_hotkey_overheads",     defaultSpec = "ctrl+alt+O", label = "Overheads" },
+    guidance     = { dbKey = "arch_hotkey_guidance",      defaultSpec = "ctrl+alt+R", label = "Guidance" },
+    locateWindow = { dbKey = "arch_hotkey_locate_window", defaultSpec = "ctrl+alt+L", label = "Locate Window" },
+}
+
+local LEGACY_HOTKEY_MAP = {
+    ctrl_alt_a   = "ctrl+alt+A",
+    ctrl_shift_a = "ctrl+shift+A",
+    alt_shift_a  = "alt+shift+A",
+    ctrl_alt_w   = "ctrl+alt+W",
+    ctrl_alt_o   = "ctrl+alt+O",
+    ctrl_shift_o = "ctrl+shift+O",
+    alt_shift_o  = "alt+shift+O",
+    ctrl_alt_h   = "ctrl+alt+H",
+    ctrl_alt_g   = "ctrl+alt+R",
+    ctrl_shift_g = "ctrl+shift+G",
+    alt_shift_g  = "alt+shift+G",
+    ctrl_alt_l   = "ctrl+alt+L",
+    off          = "off",
+}
+
+local MODIFIER_GAMEKEYS = {
+    LCTRL = true, RCTRL = true, CTRL = true, CONTROL = true, LCONTROL = true, RCONTROL = true,
+    LALT = true, RALT = true, ALT = true,
+    LSHIFT = true, RSHIFT = true, SHIFT = true,
+    LMETA = true, RMETA = true, META = true,
+}
+
+local GAMEKEY_CANDIDATES = {
+    "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M",
+    "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z",
+    "ZERO", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE",
+    "NUM_0", "NUM_1", "NUM_2", "NUM_3", "NUM_4", "NUM_5", "NUM_6", "NUM_7", "NUM_8", "NUM_9",
+    "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12",
+    "SPACE", "TAB", "MINUS", "EQUALS", "LEFT_BRACKET", "RIGHT_BRACKET",
+    "SEMICOLON", "APOSTROPHE", "COMMA", "PERIOD", "SLASH", "BACKSLASH", "GRAVE", "TILDE",
+    "INSERT", "HOME", "END", "PAGE_UP", "PAGE_DOWN",
+    "ESCAPE", "ESC", "BACKSPACE", "DELETE", "DEL",
+}
+
+local function resolveGameKeyName(gkVal)
+    if not GameKey or gkVal == nil then return nil end
+    for _, name in ipairs(GAMEKEY_CANDIDATES) do
+        local ok, v = pcall(function() return GameKey[name] end)
+        if ok and v ~= nil and v == gkVal then
+            return name
+        end
+    end
+    local found = nil
+    pcall(function()
+        for k, v in pairs(GameKey) do
+            if type(k) == "string" and v == gkVal then
+                found = k
+                break
+            end
+        end
+    end)
+    return found
+end
+
+local function parseHotkeySpec(specStr)
+    if not specStr or specStr == "" or specStr == "off" then
+        return nil
+    end
+    local ctrl, alt, shift, keyName = false, false, false, nil
+    for part in string.gmatch(tostring(specStr), "[^+]+") do
+        local low = string.lower(part)
+        if low == "ctrl" then
+            ctrl = true
+        elseif low == "alt" then
+            alt = true
+        elseif low == "shift" then
+            shift = true
+        else
+            keyName = part
+        end
+    end
+    if not keyName or keyName == "" then return nil end
+    return { ctrl = ctrl, alt = alt, shift = shift, key = keyName }
+end
+
+local function formatHotkeySpec(specStr)
+    if not specStr or specStr == "" or specStr == "off" then
+        return "Disabled"
+    end
+    local p = parseHotkeySpec(specStr)
+    if not p then return "Disabled" end
+    local parts = {}
+    if p.ctrl then table.insert(parts, "Ctrl") end
+    if p.alt then table.insert(parts, "Alt") end
+    if p.shift then table.insert(parts, "Shift") end
+    table.insert(parts, p.key)
+    return table.concat(parts, " + ")
+end
+
 local COL_TARGET_ACTIONS = {
     { id = "max",   label = "Target Max", menuLabel = "Target Max", tooltip = "Set all tracked collections to the maximum possible completions from your owned artefacts." },
     { id = "min",   label = "Target Min", menuLabel = "Target Min", tooltip = "Set all tracked collections to how many complete sets you have both the artefacts and materials to restore right now (min 1)." },
@@ -132,6 +229,7 @@ function Window.new(tracker)
     self.hubParent = nil
     self.hubToggleBtn = nil
     self.overlay = nil
+    self.locateWindowEnabled = DB.getBool("arch_locate_window_enabled", true)
     self.tooltip = nil
     self.previousTab = "collections"
 
@@ -1388,7 +1486,7 @@ end
 function Window:updateLocateWindow()
     if not self.locateWindow then return end
     local spec = self._activeLocateSpec
-    if not spec then
+    if not spec or self.locateWindowEnabled == false then
         self.locateWindow:closeProgrammatic()
         return
     end
@@ -1397,6 +1495,18 @@ function Window:updateLocateWindow()
         step, chebDist, closeRadius = self.overlay:getGuidanceSnapshot()
     end
     self.locateWindow:updateState(spec, step, chebDist, closeRadius)
+end
+
+function Window:setLocateWindowEnabled(enabled)
+    local nextVal = (enabled == true)
+    self.locateWindowEnabled = nextVal
+    DB.setBool("arch_locate_window_enabled", nextVal)
+    self:updateLocateWindow()
+    return nextVal
+end
+
+function Window:toggleLocateWindowEnabled()
+    return self:setLocateWindowEnabled(self.locateWindowEnabled == false)
 end
 
 function Window:clearLocateTarget()
@@ -1445,6 +1555,148 @@ function Window:toggleLocateTarget(kind, item)
         end
     end
     self:refresh()
+end
+
+function Window:getHotkeyId(which)
+    local cfg = HOTKEY_CONFIG[which]
+    if not cfg then return "off" end
+    local saved = DB.get(cfg.dbKey, cfg.defaultSpec)
+    if LEGACY_HOTKEY_MAP[saved] then
+        saved = LEGACY_HOTKEY_MAP[saved]
+        DB.set(cfg.dbKey, saved)
+    end
+    if saved == "off" or parseHotkeySpec(saved) then
+        return saved
+    end
+    return cfg.defaultSpec
+end
+
+function Window:setHotkeyId(which, specStr)
+    local cfg = HOTKEY_CONFIG[which]
+    if not cfg then return "off" end
+    local val = (specStr == "off") and "off" or (parseHotkeySpec(specStr) and specStr or cfg.defaultSpec)
+    DB.set(cfg.dbKey, val)
+    return val
+end
+
+function Window:handleKeyDown(ev)
+    if not ev or ev.isRepeat then return false end
+    if Keyboard then
+        if Keyboard.IsAvailable and not Keyboard.IsAvailable() then return false end
+        if Keyboard.IsBlocked and Keyboard.IsBlocked() then return false end
+    end
+    if not GameKey or ev.gameKey == nil then return false end
+
+    local ctrl  = Keyboard and Keyboard.IsControlDown and (Keyboard.IsControlDown() == true) or false
+    local alt   = Keyboard and Keyboard.IsAltDown and (Keyboard.IsAltDown() == true) or false
+    local shift = Keyboard and Keyboard.IsShiftDown and (Keyboard.IsShiftDown() == true) or false
+
+    if self._capturingHotkey then
+        local which = self._capturingHotkey
+        local cfg = HOTKEY_CONFIG[which]
+        local keyName = resolveGameKeyName(ev.gameKey)
+        if not keyName then return true end
+        local upper = string.upper(keyName)
+        if MODIFIER_GAMEKEYS[upper] then
+            return true
+        end
+        if upper == "ESCAPE" or upper == "ESC" then
+            self._capturingHotkey = nil
+            self:refreshHub()
+            if self.overlay and self.overlay.showToast then
+                self.overlay:showToast("Hotkey capture cancelled", "info")
+            end
+            return true
+        end
+        if upper == "BACKSPACE" or upper == "DELETE" or upper == "DEL" then
+            self:setHotkeyId(which, "off")
+            self._capturingHotkey = nil
+            self:refreshHub()
+            if self.overlay and self.overlay.showToast then
+                self.overlay:showToast(string.format("%s Hotkey: Disabled", cfg and cfg.label or "Hotkey"), "off")
+            end
+            return true
+        end
+        local isFuncKey = (string.match(upper, "^F%d+$") ~= nil)
+        if (not ctrl) and (not alt) and (not shift) and (not isFuncKey) then
+            if self.overlay and self.overlay.showToast then
+                self.overlay:showToast("Hold Ctrl, Alt, or Shift + Key (Backspace = disable)", "info")
+            end
+            return true
+        end
+        local parts = {}
+        if ctrl then table.insert(parts, "ctrl") end
+        if alt then table.insert(parts, "alt") end
+        if shift then table.insert(parts, "shift") end
+        table.insert(parts, keyName)
+        local newSpec = table.concat(parts, "+")
+        self:setHotkeyId(which, newSpec)
+        self._capturingHotkey = nil
+        self:refreshHub()
+        if self.overlay and self.overlay.showToast then
+            self.overlay:showToast(string.format("%s Hotkey: %s", cfg and cfg.label or "Hotkey", formatHotkeySpec(newSpec)), "on")
+        end
+        return true
+    end
+
+    local function matchesHotkey(which)
+        local spec = parseHotkeySpec(self:getHotkeyId(which))
+        if not spec then return false end
+        if spec.ctrl ~= ctrl or spec.alt ~= alt or spec.shift ~= shift then
+            return false
+        end
+        local ok, gk = pcall(function() return GameKey[spec.key] end)
+        return ok and gk ~= nil and ev.gameKey == gk
+    end
+
+    if matchesHotkey("window") then
+        if self:tryMount() then
+            self:setWindowVisible(not self.isVisible)
+            self:refreshHub()
+            if self.overlay and self.overlay.showToast then
+                self.overlay:showToast(
+                    self.isVisible and "Archaeology Assistant: Window Shown" or "Archaeology Assistant: Window Hidden",
+                    self.isVisible and "on" or "off"
+                )
+            end
+        end
+        return true
+    elseif matchesHotkey("overheads") then
+        if self.overlay and self.overlay.toggleEnabled then
+            local on = self.overlay:toggleEnabled()
+            self:refreshHub()
+            if self.overlay.showToast then
+                self.overlay:showToast(
+                    on and "Archaeology Assistant: Overheads ON" or "Archaeology Assistant: Overheads OFF",
+                    on and "on" or "off"
+                )
+            end
+        end
+        return true
+    elseif matchesHotkey("guidance") then
+        if self.overlay and self.overlay.toggleGuidance then
+            local on = self.overlay:toggleGuidance()
+            self:refreshHub()
+            if self.overlay.showToast then
+                self.overlay:showToast(
+                    on and "Archaeology Assistant: World Guidance ON" or "Archaeology Assistant: World Guidance OFF",
+                    on and "on" or "off"
+                )
+            end
+        end
+        return true
+    elseif matchesHotkey("locateWindow") then
+        local on = self:toggleLocateWindowEnabled()
+        self:refreshHub()
+        if self.overlay and self.overlay.showToast then
+            self.overlay:showToast(
+                on and "Archaeology Assistant: Locate Window ON" or "Archaeology Assistant: Locate Window OFF",
+                on and "on" or "off"
+            )
+        end
+        return true
+    end
+    return false
 end
 
 function Window:setPrioritiseCaches(cachesOnly)
@@ -2660,7 +2912,43 @@ function Window:populateRibbonHub(parent)
     self.hubBtnWinToggle.setBounds(12, curY, -24, 28, 0, 0, 1.0, 0)
     curY = curY + 36
 
-    -- 2. Section: INVENTORY SOURCES
+    -- 2. Section: HOTKEYS
+    queueHeader(curY, "HOTKEYS")
+    curY = curY + 22
+
+    local function createHotkeyCaptureBtn(which, yPos)
+        local cfg = HOTKEY_CONFIG[which]
+        local specStr = self:getHotkeyId(which)
+        local btn = createHubButton(
+            string.format("%s: %s", cfg.label, formatHotkeySpec(specStr)),
+            "Click, then press your custom key combo (Ctrl/Alt/Shift + Key, or F1-F12). Press Backspace to disable, or Esc to cancel.",
+            function()
+                if self._capturingHotkey == which then
+                    self._capturingHotkey = nil
+                else
+                    self._capturingHotkey = which
+                end
+                self:refreshHub()
+            end
+        )
+        btn.setBounds(12, yPos, -24, 26, 0, 0, 1.0, 0)
+        btn.setActive(specStr ~= "off")
+        return btn
+    end
+
+    self.hubBtnHotkeyWindow = createHotkeyCaptureBtn("window", curY)
+    curY = curY + 30
+
+    self.hubBtnHotkeyOverheads = createHotkeyCaptureBtn("overheads", curY)
+    curY = curY + 30
+
+    self.hubBtnHotkeyGuidance = createHotkeyCaptureBtn("guidance", curY)
+    curY = curY + 30
+
+    self.hubBtnHotkeyLocateWindow = createHotkeyCaptureBtn("locateWindow", curY)
+    curY = curY + 38
+
+    -- 3. Section: INVENTORY SOURCES
     queueHeader(curY, "INVENTORY SOURCES")
     curY = curY + 22
 
@@ -2818,6 +3106,19 @@ function Window:populateRibbonHub(parent)
     self.hubBtnPrioritiseCaches.setActive(curLocateMatsId == "caches")
     curY = curY + 30
 
+    local locateWinOn = (self.locateWindowEnabled ~= false)
+    self.hubBtnLocateWindow = createHubButton(
+        locateWinOn and "Locate Window: ON" or "Locate Window: OFF",
+        "Show or hide the floating step-by-step Locating window when actively locating a spot.",
+        function()
+            self:toggleLocateWindowEnabled()
+            self:refreshHub()
+        end
+    )
+    self.hubBtnLocateWindow.setBounds(12, curY, -24, 26, 0, 0, 1.0, 0)
+    self.hubBtnLocateWindow.setActive(locateWinOn)
+    curY = curY + 30
+
     local itemHlOn = (not self.overlay) or (self.overlay.itemHighlightsEnabled ~= false)
     self.hubBtnItemHighlights = createHubButton(
         itemHlOn and "Item Highlights: ON" or "Item Highlights: OFF",
@@ -2851,7 +3152,7 @@ function Window:populateRibbonHub(parent)
     local guidanceOpacitySliderY = curY
     curY = curY + 46
 
-    -- 6. Section: CACHE & RESET
+    -- 7. Section: CACHE & RESET
     queueHeader(curY, "CACHE & RESET")
     curY = curY + 22
 
@@ -3035,12 +3336,17 @@ function Window:populateRibbonHub(parent)
                 bg:SetSize(18, 18)
                 Widgets.createText(hit, Theme.COL_GOLD, 5, 0, 12, 18, fallbackChar)
             end
-            if hit.Subscribe and ui and ui.Hook and ui.Hook.ONCLICK then
-                hit:Subscribe(ui.Hook.ONCLICK, function()
-                    local nextVal = math.max(minVal, math.min(maxVal, getVal() + delta))
-                    onChange(nextVal)
-                    return false
-                end)
+            if hit.Subscribe and ui and ui.Hook then
+                if ui.Hook.ONCLICK then
+                    hit:Subscribe(ui.Hook.ONCLICK, function()
+                        local nextVal = math.max(minVal, math.min(maxVal, getVal() + delta))
+                        onChange(nextVal)
+                        return false
+                    end)
+                end
+                if ui.Hook.ONSCROLLWHEEL then
+                    hit:Subscribe(ui.Hook.ONSCROLLWHEEL, forwardHubWheel)
+                end
             end
             return hit
         end
@@ -3098,14 +3404,8 @@ function Window:populateRibbonHub(parent)
                 end)
             end
             if ui.Hook.ONSCROLLWHEEL then
-                local onWheel = function(_, delta)
-                    local dir = (delta and delta > 0) and 1 or -1
-                    local nextVal = math.max(minVal, math.min(maxVal, getVal() + dir * stepVal))
-                    onChange(nextVal)
-                    return false
-                end
-                track:Subscribe(ui.Hook.ONSCROLLWHEEL, onWheel)
-                row:Subscribe(ui.Hook.ONSCROLLWHEEL, onWheel)
+                track:Subscribe(ui.Hook.ONSCROLLWHEEL, forwardHubWheel)
+                row:Subscribe(ui.Hook.ONSCROLLWHEEL, forwardHubWheel)
             end
         end
 
@@ -3128,7 +3428,7 @@ function Window:populateRibbonHub(parent)
         ohSizeSliderY,
         "Overhead Size",
         50, 150, 5, 100,
-        "Click anywhere along the bar, use - / +, or scroll the mouse wheel to resize world overhead cards (50% - 150%).",
+        "Click anywhere along the bar or use - / + to resize world overhead cards (50% - 150%).",
         function() return (self.overlay and self.overlay.overheadSizePct) or 100 end,
         function(val)
             if self.overlay and self.overlay.setOverheadSize then
@@ -3142,7 +3442,7 @@ function Window:populateRibbonHub(parent)
         ohBgOpacitySliderY,
         "Overhead Background",
         0, 100, 5, 100,
-        "Click anywhere along the bar, use - / +, or scroll the mouse wheel to adjust background opacity (0% - 100%).",
+        "Click anywhere along the bar or use - / + to adjust background opacity (0% - 100%).",
         function() return (self.overlay and self.overlay.overheadBgOpacityPct) or 100 end,
         function(val)
             if self.overlay and self.overlay.setOverheadBgOpacity then
@@ -3156,7 +3456,7 @@ function Window:populateRibbonHub(parent)
         ohTextOpacitySliderY,
         "Overhead Text",
         20, 100, 5, 100,
-        "Click anywhere along the bar, use - / +, or scroll the mouse wheel to adjust text and icon opacity (20% - 100%).",
+        "Click anywhere along the bar or use - / + to adjust text and icon opacity (20% - 100%).",
         function() return (self.overlay and self.overlay.overheadTextOpacityPct) or 100 end,
         function(val)
             if self.overlay and self.overlay.setOverheadTextOpacity then
@@ -3170,7 +3470,7 @@ function Window:populateRibbonHub(parent)
         guidanceOpacitySliderY,
         "Guidance Opacity",
         20, 100, 5, 100,
-        "Click anywhere along the bar, use - / +, or scroll the mouse wheel to adjust world route line and arrow opacity (20% - 100%).",
+        "Click anywhere along the bar or use - / + to adjust world route line and arrow opacity (20% - 100%).",
         function() return (self.overlay and self.overlay.guidanceOpacityPct) or 100 end,
         function(val)
             if self.overlay and self.overlay.setGuidanceOpacity then
@@ -3262,6 +3562,11 @@ function Window:refreshHub()
         self.hubBtnItemHighlights.setLabel(hlOn and "Item Highlights: ON" or "Item Highlights: OFF")
         self.hubBtnItemHighlights.setActive(hlOn)
     end
+    if self.hubBtnLocateWindow then
+        local lwOn = (self.locateWindowEnabled ~= false)
+        self.hubBtnLocateWindow.setLabel(lwOn and "Locate Window: ON" or "Locate Window: OFF")
+        self.hubBtnLocateWindow.setActive(lwOn)
+    end
     if self.hubBtnGuidance and self.overlay then
         local gOn = (self.overlay.guidanceEnabled ~= false)
         self.hubBtnGuidance.setLabel(gOn and "World Guidance: ON" or "World Guidance: OFF")
@@ -3279,6 +3584,22 @@ function Window:refreshHub()
     if self.hubSliderGuidanceOpacity and self.hubSliderGuidanceOpacity.sync then
         self.hubSliderGuidanceOpacity.sync()
     end
+    local function syncHotkeyBtn(btn, which)
+        if not btn then return end
+        local cfg = HOTKEY_CONFIG[which]
+        if self._capturingHotkey == which then
+            btn.setLabel(string.format("%s: Press Key Combo...", cfg.label))
+            btn.setActive(true)
+        else
+            local specStr = self:getHotkeyId(which)
+            btn.setLabel(string.format("%s: %s", cfg.label, formatHotkeySpec(specStr)))
+            btn.setActive(specStr ~= "off")
+        end
+    end
+    syncHotkeyBtn(self.hubBtnHotkeyWindow, "window")
+    syncHotkeyBtn(self.hubBtnHotkeyOverheads, "overheads")
+    syncHotkeyBtn(self.hubBtnHotkeyGuidance, "guidance")
+    syncHotkeyBtn(self.hubBtnHotkeyLocateWindow, "locateWindow")
     if self.hubScrollView and self.hubScrollView.Refresh then
         self.hubScrollView:Refresh()
     end

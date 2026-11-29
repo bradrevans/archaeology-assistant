@@ -24,6 +24,11 @@ local GLOBAL_KEYS = {
     arch_item_highlights_enabled = true,
     arch_guidance_enabled = true,
     arch_guidance_opacity = true,
+    arch_locate_window_enabled = true,
+    arch_hotkey_window = true,
+    arch_hotkey_overheads = true,
+    arch_hotkey_guidance = true,
+    arch_hotkey_locate_window = true,
     arch_last_error = true,
     arch_legacy_migrated = true,
 }
