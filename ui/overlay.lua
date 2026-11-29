@@ -10,7 +10,9 @@ local Utils         = require("core/utils")
 local DB            = require("core/db")
 local NavMemory     = require("core/nav_memory")
 local Theme         = require("ui/theme")
-local ItemHighlight = require("ui/item_highlight")
+local ItemHighlight    = require("ui/item_highlight")
+local SpotScanner      = require("core/spot_scanner")
+local GuidanceRenderer = require("ui/guidance_renderer")
 
 local Overlay = {}
 Overlay.__index = Overlay
@@ -26,404 +28,22 @@ local COL_GOLD    = Theme.COL_GOLD
 local COL_CYAN    = Theme.COL_CYAN
 local COL_BG_PILL = Theme.makeColour(0.06, 0.09, 0.14, 0.90)
 
-local hotspotArtefacts     = nil
-local hotspotArtefactsList = nil
-local rawNameSpotCache     = {}
-local rawNameSpotCacheSize = 0
-local locSigCache          = {}
-local locSigCacheSize      = 0
-local bestTierBySpotKey    = {}
-local cachedLocQueryMode   = nil
-
-local NEGATIVE_LOC_NAME_TOKENS = {
-    "DECOR", "SCENERY", "PROP", "DEPLETED", "EMPTY", "INACTIVE",
-    "INSCRIPTION", "EPITAPH", "PLAQUE", "TRANSLAT", "LORE", "MYSTERY", "STATIC",
-    "NO_OP", "NOOP",
-}
-
-local NEGATIVE_CURSOR_TOKENS = {
-    "INSPECT", "SEARCH", "INVESTIGATE", "READ", "STUDY",
-    "TALK", "LISTEN", "OPEN", "CLOSE", "ENTER", "EXIT", "CLIMB",
-    "UNLOCK", "LOCK", "PICKLOCK",
-}
-
-local function containsAnyToken(upperStr, tokens)
-    if not upperStr or upperStr == "" then return false end
-    for _, tok in ipairs(tokens) do
-        if string.find(upperStr, tok, 1, true) then
-            return true
-        end
-    end
-    return false
-end
-
-local function inspectOp1Cursor(locCfg)
-    if not locCfg then return nil, nil end
-    local okFn, fn = pcall(function() return locCfg.GetOpCursor end)
-    if not okFn or not fn then
-        return nil, nil
-    end
-    local okCur, cur = pcall(locCfg.GetOpCursor, locCfg, 1)
-    if not okCur or not cur then
-        return nil, nil
-    end
-    local cName = nil
-    pcall(function() cName = cur.configName or cur.name end)
-    if not cName or cName == "" then
-        cName = tostring(cur)
-    end
-    return cur, cName and tostring(cName) or nil
-end
-
-local function getLocConfigSignature(loc)
-    if not loc then return { allow = true, tier = 0, op1 = "nil" } end
-
-    local cfg, pCfg, cfgId, pCfgId
-    pcall(function()
-        cfg    = loc.config
-        pCfg   = loc.parentConfig
-        cfgId  = (cfg and cfg.id) or loc.configID
-        pCfgId = pCfg and pCfg.id
-    end)
-
-    local cNum = tonumber(cfgId)
-    local pNum = tonumber(pCfgId)
-    local cacheKey = (cNum or pNum) and ((pNum or 0) * 1048576 + (cNum or 0)) or nil
-    if cacheKey then
-        local cached = locSigCache[cacheKey]
-        if cached ~= nil then
-            return cached
-        end
-    end
-
-    local cfgName, pCfgName, pName = nil, nil, nil
-    pcall(function()
-        if cfg then
-            cfgName = cfg.configName
-        end
-    end)
-    pcall(function()
-        if pCfg then
-            pCfgName = pCfg.configName
-            pName    = pCfg.name
-        end
-    end)
-
-    local upperCfg      = cfgName and string.upper(tostring(cfgName)) or ""
-    local upperPCfg     = pCfgName and string.upper(tostring(pCfgName)) or ""
-    local combinedUpper = upperCfg .. " " .. upperPCfg
-
-    local op1Cursor, op1Name = inspectOp1Cursor(cfg)
-    if not op1Cursor and pCfg then
-        local pOp1, pOp1Name = inspectOp1Cursor(pCfg)
-        op1Cursor = pOp1
-        op1Name   = pOp1Name
-    end
-
-    local tier = 0
-    if string.find(combinedUpper, "EXCAVAT", 1, true)
-        or string.find(combinedUpper, "HOTSPOT", 1, true)
-        or string.find(combinedUpper, "CACHE", 1, true) then
-        tier = tier + 16
-    end
-    if containsAnyToken(combinedUpper, NEGATIVE_LOC_NAME_TOKENS) then
-        tier = tier - 16
-    end
-
-    local op1Upper = op1Name and string.upper(op1Name) or ""
-    if op1Cursor ~= nil then
-        if containsAnyToken(op1Upper, NEGATIVE_CURSOR_TOKENS) then
-            tier = tier - 8
-        else
-            tier = tier + 8
-            if string.find(op1Upper, "ARCH", 1, true)
-                or string.find(op1Upper, "EXCAVAT", 1, true)
-                or string.find(op1Upper, "MATTOCK", 1, true)
-                or string.find(op1Upper, "DIG", 1, true) then
-                tier = tier + 4
-            end
-        end
-    end
-
-    if pCfg ~= nil then
-        tier = tier + 2
-    end
-    if string.sub(upperCfg, 1, 5) == "ARCH_" or string.sub(upperPCfg, 1, 5) == "ARCH_" then
-        tier = tier + 1
-    end
-
-    local sig = {
-        allow    = (tier >= 0),
-        tier     = tier,
-        sigKey   = cacheKey,
-        cfgId    = cfgId,
-        cfgName  = cfgName,
-        pCfgId   = pCfgId,
-        pCfgName = pCfgName,
-        pName    = pName,
-        op1      = op1Name or "nil",
-    }
-
-    if cacheKey then
-        if locSigCacheSize >= 4096 then
-            locSigCache = {}
-            locSigCacheSize = 0
-        end
-        locSigCache[cacheKey] = sig
-        locSigCacheSize = locSigCacheSize + 1
-    end
-    return sig
-end
-
-local function isExcavatableLoc(loc)
-    local sig = getLocConfigSignature(loc)
-    return sig.allow, sig.tier, sig
-end
-
-local function getEntityCoordGrid(entity)
-    return entity.coordGrid
-end
-
-local function getEntityDisplayName(entity)
-    return entity.displayName
-end
-
-local function classifyRawSpotName(rawName)
-    local cached = rawNameSpotCache[rawName]
-    if cached ~= nil then
-        return cached
-    end
-    local clean = Utils.cleanText(rawName)
-    if clean == "" then
-        if rawNameSpotCacheSize >= 4096 then
-            rawNameSpotCache = {}
-            rawNameSpotCacheSize = 0
-        end
-        rawNameSpotCache[rawName] = false
-        rawNameSpotCacheSize = rawNameSpotCacheSize + 1
-        return false
-    end
-
-    local cacheMat = string.match(clean, "^[Mm]aterial [Cc]ache %((.+)%)")
-        or string.match(clean, "^[Mm]aterial [Cc]ache%s*[:%-]%s*(.+)")
-        or string.match(clean, "^(.+)%s+[Cc]ache$")
-    local entry
-    if cacheMat then
-        entry = {
-            isCache       = true,
-            cacheMatLower = string.lower(cacheMat),
-            clean         = clean,
-        }
-    else
-        local hotspotDef, matchedName = Hotspots.findMatch(clean)
-        if not hotspotDef then
-            entry = false
-        else
-            entry = {
-                isCache     = false,
-                hotspotDef  = hotspotDef,
-                matchedName = matchedName,
-                clean       = clean,
-            }
-        end
-    end
-
-    if rawNameSpotCacheSize >= 4096 then
-        rawNameSpotCache = {}
-        rawNameSpotCacheSize = 0
-    end
-    rawNameSpotCache[rawName] = entry
-    rawNameSpotCacheSize = rawNameSpotCacheSize + 1
-    return entry
-end
-
-local function classifyFromConfigSig(sig)
-    if not sig then return false end
-    if sig.pName and sig.pName ~= "" then
-        local c = classifyRawSpotName(sig.pName)
-        if c then return c end
-    end
-    local cfgStr = sig.pCfgName or sig.cfgName
-    if type(cfgStr) == "string" and cfgStr ~= "" then
-        local upper = string.upper(cfgStr)
-        if string.sub(upper, 1, 16) == "ARCH_EXCAVATION_" then
-            local body = string.sub(cfgStr, 17)
-            body = string.gsub(body, "_[Uu][Nn][Cc][Oo][Vv][Ee][Rr][Ee][Dd]$", "")
-            body = string.gsub(body, "_[Cc][Oo][Vv][Ee][Rr][Ee][Dd]$", "")
-            body = string.gsub(body, "_[Mm][Uu][Ll][Tt][Ii]$", "")
-            body = string.gsub(body, "_%d+$", "")
-            body = string.gsub(body, "_", " ")
-            local c = classifyRawSpotName(body)
-            if c then return c end
-        end
-    end
-    return false
-end
-
---- Builds and caches a lowercase hotspot name -> yielded artefacts lookup map and flat deduplicated list.
-local function getHotspotArtefactsMap()
-    if hotspotArtefacts then return hotspotArtefacts, hotspotArtefactsList end
-    local map  = {}
-    local list = {}
-    for _, art in ipairs((Artefacts and Artefacts.LIST) or {}) do
-        if art.location and art.location ~= "" then
-            local locClean = Utils.cleanText(art.location)
-            local _, matchedName = Hotspots.findMatch(locClean)
-            local baseName = matchedName or Utils.trim(string.match(locClean, "^(.-)%s*%b()") or locClean)
-            if baseName and baseName ~= "" then
-                table.insert(list, art)
-                local lowerKey = string.lower(baseName)
-                map[lowerKey] = map[lowerKey] or {}
-                table.insert(map[lowerKey], art)
-                local normKey = Hotspots.normalizeKey(baseName)
-                if normKey ~= "" and normKey ~= lowerKey then
-                    map[normKey] = map[normKey] or {}
-                    table.insert(map[normKey], art)
-                end
-            end
-        end
-    end
-    hotspotArtefacts     = map
-    hotspotArtefactsList = list
-    return map, list
-end
-
-local function checkEntityValid(entity)
-    if type(entity.isValid) == "function" then
-        return entity:isValid()
-    elseif entity.isValid ~= nil then
-        return entity.isValid
-    end
-    return true
-end
-
---- Checks if an RS3 world entity handle is still valid/alive.
-local function isEntityAlive(entity)
-    if not entity then return false end
-    local ok, valid = pcall(checkEntityValid, entity)
-    return ok and (valid == true or valid ~= false)
-end
-
---- Resolves the bottom background UI layer to mount the clickthrough world overlay onto.
---- Mounting onto TOPLEVEL_V2__PLUGIN_BUILD_LAYER_BOTTOM places world overheads behind all
---- RuneScape UI interfaces (inventory, bank, chat, action bars, dialogs, assistant window).
-local function resolveParent()
-    if not ui or not ui.Interfaces or not id or not id.Component then
-        return nil
-    end
-    if id.Component.TOPLEVEL_V2__PLUGIN_BUILD_LAYER_BOTTOM then
-        local ok, res = pcall(function() return ui.Interfaces:GetComponent(id.Component.TOPLEVEL_V2__PLUGIN_BUILD_LAYER_BOTTOM) end)
-        if ok and res then return res end
-    end
-    if id.Component.TOPLEVEL_V2__GAME_AREA then
-        local ok, res = pcall(function() return ui.Interfaces:GetComponent(id.Component.TOPLEVEL_V2__GAME_AREA) end)
-        if ok and res then return res end
-    end
-    if id.Component.TOPLEVEL_V2__ROOT then
-        local ok, res = pcall(function() return ui.Interfaces:GetComponent(id.Component.TOPLEVEL_V2__ROOT) end)
-        if ok and res then return res end
-    end
-    return nil
-end
-
---- Returns the player's current world grid coordinates (`x`, `z`, `level`).
-local function getPlayerCoordGrid()
-    local pCoord = nil
-    pcall(function()
-        local p = (Player and Player.GetEntity and Player.GetEntity())
-            or (PlayerList and PlayerList.Self and PlayerList.Self())
-        pCoord = p and p.coordGrid
-    end)
-    return pCoord
-end
-
-local function getPlayerExcavateState()
-    local pEntity, isAnimating, interacting = nil, false, nil
-    pcall(function()
-        pEntity = (Player and Player.GetEntity and Player.GetEntity())
-            or (PlayerList and PlayerList.Self and PlayerList.Self())
-        if Player and Player.IsAnimating then
-            isAnimating = Player.IsAnimating() == true
-        end
-        if not isAnimating and pEntity then
-            isAnimating = (pEntity.isAnimating == true) or (type(pEntity.animation) == "number" and pEntity.animation ~= -1)
-        end
-        if Player and Player.GetInteracting then
-            interacting = Player.GetInteracting()
-        elseif pEntity and pEntity.interacting then
-            interacting = pEntity.interacting
-        end
-    end)
-    return pEntity, isAnimating, interacting
-end
-
-local function callLocByDistance(pCoord)
-    return LocList.ByDistance(pCoord, 32)
-end
-
-local function callLocFilter(pCoord)
-    return LocList.Filter({ coordGrid = pCoord, range = 32 })
-end
-
-local function callLocAll()
-    return LocList.All()
-end
-
---- Queries nearby world location entities within 32 tiles of `pCoord`.
-local function queryNearbyLocations(pCoord)
-    if not LocList then return nil end
-    if cachedLocQueryMode == "ByDistance" and pCoord and LocList.ByDistance then
-        local ok, locs = pcall(callLocByDistance, pCoord)
-        if ok and locs then return locs end
-    elseif cachedLocQueryMode == "Filter" and pCoord and LocList.Filter then
-        local ok, locs = pcall(callLocFilter, pCoord)
-        if ok and locs then return locs end
-    elseif cachedLocQueryMode == "All" and LocList.All then
-        local ok, locs = pcall(callLocAll)
-        if ok and locs then return locs end
-    end
-
-    if pCoord and LocList.ByDistance then
-        local ok, locs = pcall(callLocByDistance, pCoord)
-        if ok and locs then
-            cachedLocQueryMode = "ByDistance"
-            return locs
-        end
-    end
-    if pCoord and LocList.Filter then
-        local ok, locs = pcall(callLocFilter, pCoord)
-        if ok and locs then
-            cachedLocQueryMode = "Filter"
-            return locs
-        end
-    end
-    if LocList.All then
-        local ok, locs = pcall(callLocAll)
-        if ok and locs then
-            cachedLocQueryMode = "All"
-            return locs
-        end
-    end
-    return nil
-end
-
---- Iterates an RS3 entity list safely whether indexed numerically or via `pairs`.
-local function iterateEntities(list, callback)
-    if not list then return end
-    local count = #list
-    if count and count > 0 then
-        for i = 1, count do
-            local item = list[i]
-            if item then callback(item) end
-        end
-        return
-    end
-    for _, item in pairs(list) do
-        if item then callback(item) end
-    end
-end
-
---- Projects a 3D world coordinate grid (or entity fallback) to 2D screen coordinates via `ScreenConvert`.
+local bestTierBySpotKey       = SpotScanner.bestTierBySpotKey
+local getLocConfigSignature   = SpotScanner.getLocConfigSignature
+local isExcavatableLoc        = SpotScanner.isExcavatableLoc
+local getEntityCoordGrid      = SpotScanner.getEntityCoordGrid
+local getEntityDisplayName    = SpotScanner.getEntityDisplayName
+local classifyRawSpotName     = SpotScanner.classifyRawSpotName
+local classifyFromConfigSig   = SpotScanner.classifyFromConfigSig
+local getHotspotArtefactsMap  = SpotScanner.getHotspotArtefactsMap
+local checkEntityValid        = SpotScanner.checkEntityValid
+local isEntityAlive           = SpotScanner.isEntityAlive
+local resolveParent           = SpotScanner.resolveParent
+local getPlayerCoordGrid      = SpotScanner.getPlayerCoordGrid
+local getPlayerExcavateState  = SpotScanner.getPlayerExcavateState
+local queryNearbyLocations    = SpotScanner.queryNearbyLocations
+local iterateEntities         = SpotScanner.iterateEntities
+local computeDistSq           = SpotScanner.computeDistSq
 local function projectToScreen(entity, coordGrid, height)
     if coordGrid then
         local ok, pos = pcall(ScreenConvert.CoordGridToScreen, coordGrid, height)
@@ -622,32 +242,6 @@ function Overlay:toggleOverheadCompact()
     return self:setOverheadCompact(not self.overheadCompact)
 end
 
-local function applyGuidanceOpacity(self)
-    local op = (self.guidanceOpacityPct or 100) / 100.0
-    local lineCol = Theme.makeColour(0.0, 1.0, 0.95, 0.95 * op)
-    local edgeCol = Theme.makeColour(0.0, 0.0, 0.0, 0.85 * op)
-    local bgCol   = Theme.makeColour(0.06, 0.09, 0.14, 0.90 * op)
-    local txtCol  = Theme.makeColour(0.38, 0.86, 1.00, op)
-
-    if self.focusLine then
-        for _, s in ipairs(self.focusLine.segs or {}) do
-            s.edge.colour = edgeCol
-            s.core.colour = lineCol
-        end
-        if self.focusLine.tDark then self.focusLine.tDark.colour = edgeCol end
-        if self.focusLine.tOut  then self.focusLine.tOut.colour  = lineCol end
-        if self.focusLine.tIn   then self.focusLine.tIn.colour   = bgCol end
-    end
-    if self.focusArrow then
-        for _, p in ipairs(self.focusArrow.pts or {}) do
-            if p.edge then p.edge.colour = edgeCol end
-            if p.core then p.core.colour = lineCol end
-        end
-        if self.focusArrow.lblBg then self.focusArrow.lblBg.colour = bgCol end
-        if self.focusArrow.lbl   then self.focusArrow.lbl.colour   = txtCol end
-    end
-end
-
 function Overlay:setItemHighlightsEnabled(enabled)
     local nextVal = (enabled == true)
     self.itemHighlightsEnabled = nextVal
@@ -683,7 +277,7 @@ function Overlay:setGuidanceOpacity(pct)
     local nextPct = normalizeOverheadOpacity(pct, 20)
     self.guidanceOpacityPct = nextPct
     DB.set("arch_guidance_opacity", nextPct)
-    applyGuidanceOpacity(self)
+    GuidanceRenderer.applyOpacity(self)
     return nextPct
 end
 
@@ -753,22 +347,7 @@ function Overlay:tryMount()
 end
 
 --- Computes squared tile distance between two coordinate grids.
-local function computeDistSq(coordA, coordB)
-    if coordA and coordB and coordA.x and coordA.z and coordB.x and coordB.z then
-        local dx = coordA.x - coordB.x
-        local dz = coordA.z - coordB.z
-        return (dx * dx) + (dz * dz)
-    end
-    return 999999
-end
 
-local CLOSE_OVERHEAD_RADIUS = 5
-local MAX_LINE_RADIUS       = 30
-local LINE_SEGMENTS         = 24
-local ARROW_PIXELS          = 17
-local COL_ROUTE_LINE        = Theme.makeColour(0.0, 1.0, 0.95, 0.95)
-local COL_ROUTE_EDGE        = Theme.makeColour(0.0, 0.0, 0.0, 0.85)
-local COL_WHITE             = Theme.makeColour(0.95, 0.97, 1.0, 1.0)
 
 local function isSpotMatchingFocus(spotKey, spotClass, focusTarget)
     if not focusTarget then return false end
@@ -1079,75 +658,9 @@ function Overlay:setFocusTarget(spec)
     end
 end
 
-local function ensureToastWidget(self)
-    if self.toastRoot then return self.toastRoot end
-    if not self.mounted and not self:tryMount() then return nil end
-
-    local root = ui.Layer.new(self.overlayRoot)
-    root.clickthrough = true
-    root.hidden = true
-    root:SetPos(-150, 56, 0.5, 0)
-    root:SetSize(300, 28)
-
-    local bg = ui.Rectangle.new(root)
-    bg.colour = Theme.makeColour(0.06, 0.08, 0.11, 0.94)
-    bg.fill = true
-    bg.clickthrough = true
-    bg:SetPos(0, 0)
-    bg:SetSize(0, 0, 1.0, 1.0)
-
-    local border = ui.Rectangle.new(root)
-    border.colour = COL_GOLD
-    border.fill = false
-    border.clickthrough = true
-    border:SetPos(0, 0)
-    border:SetSize(0, 0, 1.0, 1.0)
-
-    local txt = ui.Text.new(root)
-    txt.font = self.fontQ or (id and id.Font and id.Font.MUSEO_SANS_15PT_REGULAR)
-    txt.colour = Theme.COL_WHITE
-    txt.maxLines = 1
-    txt.clickthrough = true
-    if ui.AlignMode then
-        pcall(function()
-            txt.alignHorizontal = ui.AlignMode.CENTRE
-            txt.alignVertical = ui.AlignMode.CENTRE
-        end)
-    end
-    txt:SetPos(8, 3)
-    txt:SetSize(-16, 22, 1.0, 0)
-
-    self.toastRoot = root
-    self.toastBg = bg
-    self.toastBorder = border
-    self.toastTxt = txt
-    return root
-end
-
 function Overlay:showToast(text, state)
-    local root = ensureToastWidget(self)
-    if not root or not self.toastTxt then return end
-    local msg = tostring(text or "")
-    local col = COL_GOLD
-    if state == "on" then
-        col = Theme.COL_GREEN or COL_CYAN
-    elseif state == "off" then
-        col = Theme.COL_AMBER or COL_GOLD
-    elseif state == "info" then
-        col = COL_CYAN
-    end
-
-    local w = math.max(190, math.min(440, measureTextWidth(msg, self.toastTxt.font, 8.2) + 28))
-    root:SetPos(-math.floor(w / 2), 56, 0.5, 0)
-    root:SetSize(w, 28)
-    self.toastBorder.colour = col
-    self.toastTxt.colour = col
-    self.toastTxt.content = msg
-    root.hidden = false
-    if root.MoveToFront then pcall(function() root:MoveToFront() end) end
-    self._toastTicks = 85
+    GuidanceRenderer.showToast(self, text, state)
 end
-
 function Overlay:onLogic()
     if self._toastTicks and self._toastTicks > 0 then
         self._toastTicks = self._toastTicks - 1
@@ -1665,368 +1178,17 @@ function Overlay:scanWorldSpots(force)
     self.activeSpots = matched
 end
 
-local function makeCoordGridUserdata(c)
-    if not c or type(c) ~= "table" then return c end
-    if CoordGrid and CoordGrid.new and c.x and c.z then
-        local ok, cg = pcall(CoordGrid.new, c.level or 0, math.floor(c.x / 64), math.floor(c.z / 64), c.x % 64, c.z % 64)
-        if ok and cg then return cg end
-    end
-    return nil
-end
-
-local function projectVerifiedWorldPoint(entity, coordTableOrUd, height)
-    local cg = (type(coordTableOrUd) == "table") and makeCoordGridUserdata(coordTableOrUd) or coordTableOrUd
-    local pt = projectToScreen(entity, cg, height or 0)
-    if not pt or not pt.x or not pt.y then return nil end
-    if pt.x ~= pt.x or pt.y ~= pt.y then return nil end
-    -- Front-of-camera check: raising world height must move screen Y upward (smaller Y)
-    if cg and ScreenConvert and ScreenConvert.CoordGridToScreen then
-        local okUp, up = pcall(ScreenConvert.CoordGridToScreen, cg, (height or 0) + 512)
-        if okUp and up and up.y and up.y >= pt.y then
-            return nil
-        end
-    end
-    return pt
-end
-
-local function computeScreenDirection(pCoord, targetCoord)
-    local dxW = targetCoord.x - pCoord.x
-    local dzW = targetCoord.z - pCoord.z
-    local lenW = math.sqrt(dxW * dxW + dzW * dzW)
-    if lenW < 0.01 then return nil, nil end
-    local ux, uz = dxW / lenW, dzW / lenW
-
-    -- 1. Nearby tile tangent (4 tiles ahead, strictly inside loaded 32-tile scene)
-    local p0 = projectVerifiedWorldPoint(nil, pCoord, 0)
-    if p0 then
-        local nx = math.floor(pCoord.x + ux * 4 + 0.5)
-        local nz = math.floor(pCoord.z + uz * 4 + 0.5)
-        if nx ~= pCoord.x or nz ~= pCoord.z then
-            local p1 = projectVerifiedWorldPoint(nil, { level = pCoord.level or 0, x = nx, z = nz }, 0)
-            if p1 then
-                local sx, sy = p1.x - p0.x, p1.y - p0.y
-                local sl = math.sqrt(sx * sx + sy * sy)
-                if sl > 0.5 then return sx / sl, sy / sl end
-            end
-        end
-    end
-
-    -- 2. Camera basis vector fallback (Quest Helper farTargetEdge math)
-    if Camera and Camera.GetPosition and Camera.GetFocusPosition then
-        local okCam, sx, sy = pcall(function()
-            local cam = Camera.GetPosition()
-            local foc = Camera.GetFocusPosition()
-            if not cam or not foc then return nil, nil end
-            local fx, fz = foc.x - cam.x, foc.z - cam.z
-            local horiz = math.sqrt(fx * fx + fz * fz)
-            if horiz < 1e-6 then return nil, nil end
-            fx, fz = fx / horiz, fz / horiz
-            local rx, rz = fz, -fx
-            local right = dxW * rx + dzW * rz
-            local fwd   = dxW * fx + dzW * fz
-            local drop  = math.abs((cam.y or 0) - (foc.y or 0))
-            local sinPitch = math.max(0.25, drop / math.sqrt(drop * drop + horiz * horiz))
-            return right, -fwd * sinPitch
-        end)
-        if okCam and sx and sy then
-            local sl = math.sqrt(sx * sx + sy * sy)
-            if sl > 1e-4 then return sx / sl, sy / sl end
-        end
-    end
-
-    return nil, nil
-end
-
-local function ensureFocusLine(self)
-    if self.focusLine then return self.focusLine end
-    local segs = {}
-    for i = 1, LINE_SEGMENTS do
-        local edge = ui.Rectangle.new(self.overlayRoot)
-        edge.colour = COL_ROUTE_EDGE
-        edge.fill = true
-        edge.clickthrough = true
-        edge:SetSize(7, 7)
-        edge.hidden = true
-
-        local core = ui.Rectangle.new(self.overlayRoot)
-        core.colour = COL_ROUTE_LINE
-        core.fill = true
-        core.clickthrough = true
-        core:SetSize(5, 5)
-        core.hidden = true
-
-        segs[i] = { edge = edge, core = core }
-    end
-
-    local tDark = ui.Rectangle.new(self.overlayRoot)
-    tDark.colour = COL_ROUTE_EDGE
-    tDark.fill = true
-    tDark.clickthrough = true
-    tDark:SetSize(13, 13)
-    tDark.hidden = true
-
-    local tOut = ui.Rectangle.new(self.overlayRoot)
-    tOut.colour = COL_ROUTE_LINE
-    tOut.fill = true
-    tOut.clickthrough = true
-    tOut:SetSize(9, 9)
-    tOut.hidden = true
-
-    local tIn = ui.Rectangle.new(self.overlayRoot)
-    tIn.colour = COL_BG_PILL
-    tIn.fill = true
-    tIn.clickthrough = true
-    tIn:SetSize(5, 5)
-    tIn.hidden = true
-
-    self.focusLine = { segs = segs, tDark = tDark, tOut = tOut, tIn = tIn }
-    return self.focusLine
-end
-
-local function hideFocusLine(self)
-    local fl = self.focusLine
-    if not fl then return end
-    for _, s in ipairs(fl.segs) do
-        if not s.edge.hidden then s.edge.hidden = true end
-        if not s.core.hidden then s.core.hidden = true end
-    end
-    if not fl.tDark.hidden then fl.tDark.hidden = true end
-    if not fl.tOut.hidden then fl.tOut.hidden = true end
-    if not fl.tIn.hidden then fl.tIn.hidden = true end
-end
-
-local function ensureFocusArrow(self)
-    if self.focusArrow then return self.focusArrow end
-    local pts = {}
-    for i = 1, ARROW_PIXELS do
-        local edge = ui.Rectangle.new(self.overlayRoot)
-        edge.colour = COL_ROUTE_EDGE
-        edge.fill = true
-        edge.clickthrough = true
-        edge:SetSize(7, 7)
-        edge.hidden = true
-        pts[i] = { edge = edge }
-    end
-    for i = 1, ARROW_PIXELS do
-        local core = ui.Rectangle.new(self.overlayRoot)
-        core.colour = COL_ROUTE_LINE
-        core.fill = true
-        core.clickthrough = true
-        core:SetSize(5, 5)
-        core.hidden = true
-        pts[i].core = core
-    end
-
-    local lblBg = ui.Rectangle.new(self.overlayRoot)
-    lblBg.colour = COL_BG_PILL
-    lblBg.fill = true
-    lblBg.clickthrough = true
-    lblBg:SetSize(74, 20)
-    lblBg.hidden = true
-
-    local lbl = ui.Text.new(self.overlayRoot)
-    lbl.font = self.fontQ
-    lbl.colour = COL_CYAN
-    lbl.maxLines = 1
-    lbl.clickthrough = true
-    lbl:SetSize(84, 18)
-    lbl.hidden = true
-
-    self.focusArrow = { pts = pts, lblBg = lblBg, lbl = lbl, lastDistStr = nil }
-    return self.focusArrow
-end
-
-local function hideFocusArrow(self)
-    local fa = self.focusArrow
-    if not fa then return end
-    for _, p in ipairs(fa.pts) do
-        if p.edge and not p.edge.hidden then p.edge.hidden = true end
-        if p.core and not p.core.hidden then p.core.hidden = true end
-    end
-    if fa.lblBg and not fa.lblBg.hidden then fa.lblBg.hidden = true end
-    if fa.lbl and not fa.lbl.hidden then fa.lbl.hidden = true end
-end
-
 function Overlay:ensureFocusWidgetsBuilt()
-    if not self.mounted and not self:tryMount() then return false end
-    ensureFocusLine(self)
-    ensureFocusArrow(self)
-    applyGuidanceOpacity(self)
-    return true
+    return GuidanceRenderer.ensureBuilt(self)
 end
 
 function Overlay:hideFocusWidgets()
-    hideFocusLine(self)
-    hideFocusArrow(self)
+    GuidanceRenderer.hideAll(self)
 end
 
 function Overlay:getGuidanceSnapshot()
-    if not self.focusTarget then
-        return nil, nil, CLOSE_OVERHEAD_RADIUS
-    end
-    local pCoord = getPlayerCoordGrid()
-    local step = self._currentGuidanceStep
-    if not step and pCoord and pCoord.x and pCoord.z then
-        local learned = NavMemory.getSpotsForKeys(self.focusTarget.focusKeys)
-        step = Locations.resolveGuidanceStep(self.focusTarget, pCoord, learned)
-        self._currentGuidanceStep = step
-    end
-    local chebDist = nil
-    local tc = step and step.targetCoord
-    if pCoord and pCoord.x and pCoord.z and tc and tc.x and tc.z then
-        chebDist = math.max(math.abs(tc.x - pCoord.x), math.abs(tc.z - pCoord.z))
-    end
-    return step, chebDist, CLOSE_OVERHEAD_RADIUS
+    return GuidanceRenderer.getSnapshot(self)
 end
-
-local COS_WING = 0.819152 -- cos(35 deg)
-local SIN_WING = 0.573576 -- sin(35 deg)
-
-local function drawFocusGuidance(self, parentW, parentH)
-    if (not self.guidanceEnabled) or not self.focusTarget or not self.overlayRoot or not self.focusLine or not self.focusArrow then
-        self:hideFocusWidgets()
-        return
-    end
-
-    local pCoord = getPlayerCoordGrid()
-    if not pCoord or not pCoord.x or not pCoord.z then
-        self:hideFocusWidgets()
-        return
-    end
-
-    local step = self._currentGuidanceStep
-    if not step then
-        local learned = NavMemory.getSpotsForKeys(self.focusTarget.focusKeys)
-        step = Locations.resolveGuidanceStep(self.focusTarget, pCoord, learned)
-        self._currentGuidanceStep = step
-    end
-    if not step then
-        self:hideFocusWidgets()
-        return
-    end
-
-    local stage       = step.stage
-    local targetCoord = step.targetCoord
-    local targetEnt   = step.targetEntity
-    local chebDist    = nil
-    if targetCoord and targetCoord.x and targetCoord.z then
-        chebDist = math.max(math.abs(targetCoord.x - pCoord.x), math.abs(targetCoord.z - pCoord.z))
-    end
-
-    -- Tier 1: Right next to the final spot (<= 5 tiles) -> Overheads ONLY (no 3D line/arrow)!
-    if stage == "onsite" and chebDist and chebDist <= CLOSE_OVERHEAD_RADIUS then
-        self:hideFocusWidgets()
-        return
-    end
-
-    -- Off-site stage: LocateWindow + item/UI highlights only (no cross-world arrow/line)
-    if stage == "offsite" or not targetCoord or not chebDist or chebDist <= 1 then
-        hideFocusLine(self)
-        hideFocusArrow(self)
-        return
-    end
-
-    local pPos = projectVerifiedWorldPoint(nil, pCoord, 0)
-    local px = (pPos and pPos.x) or (parentW * 0.5)
-    local py = (pPos and pPos.y) or (parentH * 0.5)
-
-    -- Tier 2: Direct World Line when within loaded range (<= 42 tiles) and target projects cleanly on-screen
-    if chebDist <= MAX_LINE_RADIUS and pPos then
-        local tPos = projectVerifiedWorldPoint(targetEnt, targetCoord, 40)
-        if tPos and tPos.x >= 24 and tPos.x <= (parentW - 24) and tPos.y >= 24 and tPos.y <= (parentH - 24) then
-            local dx, dy = tPos.x - px, tPos.y - py
-            local sLen = math.sqrt(dx * dx + dy * dy)
-            if sLen >= 14 then
-                hideFocusArrow(self)
-                local fl = ensureFocusLine(self)
-                local nSeg = math.max(5, math.min(LINE_SEGMENTS, math.floor(sLen / 11)))
-                for i = 1, LINE_SEGMENTS do
-                    local seg = fl.segs[i]
-                    if i <= nSeg then
-                        local t = (i / (nSeg + 1))
-                        local sx = math.floor(px + dx * t + 0.5)
-                        local sy = math.floor(py + dy * t + 0.5)
-                        seg.edge:SetPos(sx - 3, sy - 3)
-                        seg.core:SetPos(sx - 2, sy - 2)
-                        seg.edge.hidden = false
-                        seg.core.hidden = false
-                    else
-                        if not seg.edge.hidden then seg.edge.hidden = true end
-                        if not seg.core.hidden then seg.core.hidden = true end
-                    end
-                end
-                local tx, ty = math.floor(tPos.x + 0.5), math.floor(tPos.y + 0.5)
-                fl.tDark:SetPos(tx - 6, ty - 6)
-                fl.tOut:SetPos(tx - 4, ty - 4)
-                fl.tIn:SetPos(tx - 2, ty - 2)
-                fl.tDark.hidden = false
-                fl.tOut.hidden  = false
-                fl.tIn.hidden   = false
-                return
-            end
-        end
-    end
-
-    -- Tier 3: QuestHelper-inspired Directional Arrow when too far (> 42 tiles) or off-screen
-    hideFocusLine(self)
-    local dirX, dirY = computeScreenDirection(pCoord, targetCoord)
-    if not dirX or not dirY then
-        hideFocusArrow(self)
-        return
-    end
-
-    local fa = ensureFocusArrow(self)
-    local orbitR = 92
-    local ax = math.max(70, math.min(parentW - 70, px + dirX * orbitR))
-    local ay = math.max(82, math.min(parentH - 70, py + dirY * orbitR))
-    local tipX = ax + dirX * 12
-    local tipY = ay + dirY * 12
-
-    local function placeArrowPt(idx, x, y)
-        local pt = fa.pts[idx]
-        if not pt then return end
-        local ix, iy = math.floor(x + 0.5), math.floor(y + 0.5)
-        pt.edge:SetPos(ix - 3, iy - 3)
-        pt.core:SetPos(ix - 2, iy - 2)
-        pt.edge.hidden = false
-        pt.core.hidden = false
-    end
-
-    -- 1..5: tip + shaft
-    for s = 0, 4 do
-        placeArrowPt(s + 1, tipX - dirX * (s * 4.5), tipY - dirY * (s * 4.5))
-    end
-    -- 6..11: left chevron wing; 12..17: right chevron wing
-    local lwx = -dirX * COS_WING + dirY * SIN_WING
-    local lwy = -dirY * COS_WING - dirX * SIN_WING
-    local rwx = -dirX * COS_WING - dirY * SIN_WING
-    local rwy = -dirY * COS_WING + dirX * SIN_WING
-    for w = 1, 6 do
-        local dist = w * 2.7
-        placeArrowPt(5 + w, tipX + lwx * dist, tipY + lwy * dist)
-        placeArrowPt(11 + w, tipX + rwx * dist, tipY + rwy * dist)
-    end
-
-    local distStr = string.format("%d tiles", chebDist)
-    if fa.lastDistStr ~= distStr then
-        fa.lastDistStr = distStr
-        fa.lbl.content = distStr
-        local tw = measureTextWidth(distStr, fa.lbl.font, 7.6)
-        fa.lblW = math.max(54, tw + 12)
-        fa.lblBg:SetSize(fa.lblW, 20)
-        fa.lbl:SetSize(fa.lblW, 18)
-    end
-    local lw = fa.lblW or 68
-    local lx = math.floor(ax - lw * 0.5)
-    local ly = (dirY > 0.25) and math.floor(tipY + 12) or math.floor(ay + 20)
-    lx = math.max(8, math.min(parentW - lw - 8, lx))
-    ly = math.max(8, math.min(parentH - 26, ly))
-    fa.lblBg:SetPos(lx, ly)
-    fa.lbl:SetPos(lx + 6, ly + 2)
-    fa.lblBg.hidden = false
-    fa.lbl.hidden   = false
-end
-
 function Overlay:onDraw()
     local hasFocus = (self.focusTarget ~= nil)
     local showSpots = (self.enabled or hasFocus) and (#self.activeSpots > 0)
@@ -2047,7 +1209,7 @@ function Overlay:onDraw()
         for _, w in ipairs(self.widgets) do
             if w.root and not w.root.hidden then w.root.hidden = true end
         end
-        drawFocusGuidance(self, parentW, parentH)
+        GuidanceRenderer.draw(self, parentW, parentH)
         return
     end
 
@@ -2254,7 +1416,7 @@ function Overlay:onDraw()
         end
     end
 
-    drawFocusGuidance(self, parentW, parentH)
+    GuidanceRenderer.draw(self, parentW, parentH)
 end
 
 function Overlay:hideAllWidgets()
