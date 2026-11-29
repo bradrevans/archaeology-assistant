@@ -58,9 +58,14 @@ local MAT_FILTER_MODES = {
 }
 
 local LEVEL_FILTER_MODES = {
-    { id = "partial",  label = "Level: Can Start",    menuLabel = "Can Start (Partial)", tooltip = "Show collections where you have the level to gather at least one artefact (default)." },
-    { id = "complete", label = "Level: Can Complete", menuLabel = "Can Complete",        tooltip = "Show only collections where you meet the level to gather every artefact and finish." },
-    { id = "all",      label = "Level: Show All",     menuLabel = "Show All",            tooltip = "Show all Archaeology collections regardless of your current Archaeology level." }
+    { id = "partial",  label = "Level: Can Start",    menuLabel = "Can Start",    tooltip = "Show collections where you have the level to gather at least one artefact (default)." },
+    { id = "complete", label = "Level: Can Complete", menuLabel = "Can Complete", tooltip = "Show only collections where you meet the level to gather every artefact and finish." },
+    { id = "all",      label = "Level: Show All",     menuLabel = "Show All",     tooltip = "Show all Archaeology collections regardless of your current Archaeology level." }
+}
+
+local LOCATE_MATS_MODES = {
+    { id = "caches", label = "Locate Mats: Caches Only",        menuLabel = "Caches Only",        tooltip = "Guide only to Material Caches (100% gather chance) when locating a material." },
+    { id = "both",   label = "Locate Mats: Caches + Hotspots",  menuLabel = "Caches + Hotspots",  tooltip = "Include excavation hotspots as well as Material Caches when locating a material." }
 }
 
 local COL_TARGET_ACTIONS = {
@@ -1429,9 +1434,10 @@ function Window:toggleLocateTarget(kind, item)
     self:refresh()
 end
 
-function Window:togglePrioritiseCaches()
-    self.prioritiseCaches = not self.prioritiseCaches
-    DB.setBool("arch_prioritise_caches", self.prioritiseCaches)
+function Window:setPrioritiseCaches(cachesOnly)
+    local nextVal = (cachesOnly ~= false)
+    self.prioritiseCaches = nextVal
+    DB.setBool("arch_prioritise_caches", nextVal)
     local cur = self._activeLocateSpec
     if cur and cur.kind == "material" and cur.key then
         local mat = Materials.get(cur.key)
@@ -1447,6 +1453,10 @@ function Window:togglePrioritiseCaches()
             end
         end
     end
+end
+
+function Window:togglePrioritiseCaches()
+    self:setPrioritiseCaches(not self.prioritiseCaches)
 end
 
 function Window:checkAutoClearLocate(res)
@@ -2710,40 +2720,28 @@ function Window:populateRibbonHub(parent)
     queueHeader(curY, "COLLECTIONS FILTER")
     curY = curY + 22
 
-    local function getLevelModeEntry(modeId)
-        for _, opt in ipairs(LEVEL_FILTER_MODES) do
+    local function findModeEntry(modes, modeId)
+        for _, opt in ipairs(modes) do
             if opt.id == modeId then return opt end
         end
-        return LEVEL_FILTER_MODES[1]
+        return modes[1]
     end
 
-    local lvlMenuPanel = nil
-    local lvlMenuRows = {}
-    local function closeHubLevelDropdown()
-        if lvlMenuPanel and not lvlMenuPanel.hidden then
-            lvlMenuPanel.hidden = true
+    local hubDropdowns = {}
+    local function closeAllHubDropdowns(exceptDd)
+        for _, dd in ipairs(hubDropdowns) do
+            if dd ~= exceptDd and dd.close then
+                dd.close()
+            end
         end
     end
 
+    local lvlDropdown = nil
     local curLvlMode = (t and t.levelFilterMode) or "partial"
-    local curLvlEntry = getLevelModeEntry(curLvlMode)
+    local curLvlEntry = findModeEntry(LEVEL_FILTER_MODES, curLvlMode)
     local lvlBtnY = curY
     self.hubBtnLevelFilter = createHubButton(curLvlEntry.label, "Choose which collections to show based on your Archaeology level.", function()
-        if not lvlMenuPanel then return end
-        local opening = lvlMenuPanel.hidden
-        if opening then
-            local activeId = (self.tracker and self.tracker.levelFilterMode) or "partial"
-            for _, row in ipairs(lvlMenuRows) do
-                local isSel = (row.opt.id == activeId)
-                row.bg.colour = isSel and Theme.makeColour(0.24, 0.20, 0.12, 0.96) or Theme.makeColour(0.12, 0.11, 0.09, 0.98)
-                row.marker.hidden = not isSel
-                row.text.colour = isSel and Theme.COL_GOLD or Theme.COL_WHITE
-            end
-            lvlMenuPanel.hidden = false
-            if lvlMenuPanel.MoveToFront then lvlMenuPanel:MoveToFront() end
-        else
-            closeHubLevelDropdown()
-        end
+        if lvlDropdown then lvlDropdown.toggle() end
     end)
     self.hubBtnLevelFilter.setBounds(12, lvlBtnY, -24, 26, 0, 0, 1.0, 0)
     self.hubBtnLevelFilter.setActive(curLvlMode ~= "all")
@@ -2764,18 +2762,19 @@ function Window:populateRibbonHub(parent)
     self.hubBtnSpots.setActive(spotsOn)
     curY = curY + 30
 
-    local cachesOnly = (self.prioritiseCaches ~= false)
+    local locateMatsDropdown = nil
+    local curLocateMatsId = (self.prioritiseCaches ~= false) and "caches" or "both"
+    local curLocateMatsEntry = findModeEntry(LOCATE_MATS_MODES, curLocateMatsId)
+    local locateMatsBtnY = curY
     self.hubBtnPrioritiseCaches = createHubButton(
-        cachesOnly and "Locate Mats: Caches Only (100%)" or "Locate Mats: Caches + Hotspots",
-        "When ON, locating a material guides only to Material Caches (100% gather chance). When OFF, also includes excavation hotspots.",
+        curLocateMatsEntry.label,
+        "Choose whether locating a material guides only to Material Caches (100% gather chance) or includes excavation hotspots.",
         function()
-            self:togglePrioritiseCaches()
-            self:refresh()
-            self:refreshHub()
+            if locateMatsDropdown then locateMatsDropdown.toggle() end
         end
     )
-    self.hubBtnPrioritiseCaches.setBounds(12, curY, -24, 26, 0, 0, 1.0, 0)
-    self.hubBtnPrioritiseCaches.setActive(cachesOnly)
+    self.hubBtnPrioritiseCaches.setBounds(12, locateMatsBtnY, -24, 26, 0, 0, 1.0, 0)
+    self.hubBtnPrioritiseCaches.setActive(curLocateMatsId == "caches")
     curY = curY + 38
 
     -- 5. Section: CACHE & RESET
@@ -2792,91 +2791,146 @@ function Window:populateRibbonHub(parent)
     self.hubBtnClearCache.setBounds(12, curY, -24, 26, 0, 0, 1.0, 0)
     curY = curY + 46
 
-    -- Now create raw ui.Text headers, dropdown triangle bars, and the dropdown menu panel
+    -- Now create raw ui.Text headers, dropdown triangle bars, and the dropdown menu panels
     for _, h in ipairs(sectionHeaders) do
         Widgets.createText(targetContent, Theme.COL_GOLD, 12, h.y, 240, 18, h.title)
     end
-    if self.hubBtnLevelFilter and self.hubBtnLevelFilter.root then
-        if self.hubBtnLevelFilter.widget and self.hubBtnLevelFilter.widget.content then
-            local c = self.hubBtnLevelFilter.widget.content
-            c:SetPos(2, c.y or 0)
-            c:SetSize(-18, c.height or 0, 1.0, (c.height and c.height > 0) and 0 or 1.0)
+
+    local function buildHubDropdown(btn, btnY, options, getActiveId, onSelect)
+        if btn and btn.root then
+            if btn.widget and btn.widget.content then
+                local c = btn.widget.content
+                c:SetPos(2, c.y or 0)
+                c:SetSize(-18, c.height or 0, 1.0, (c.height and c.height > 0) and 0 or 1.0)
+            end
+            for i, w in ipairs({ 7, 5, 3, 1 }) do
+                local bar = ui.Rectangle.new(btn.root)
+                bar.colour = Theme.COL_CREAM
+                bar.fill = true
+                bar.clickthrough = true
+                bar:SetPos(-9 - math.floor(w / 2), 11 + (i - 1), 1.0, 0)
+                bar:SetSize(w, 1)
+            end
         end
-        for i, w in ipairs({ 7, 5, 3, 1 }) do
-            local bar = ui.Rectangle.new(self.hubBtnLevelFilter.root)
-            bar.colour = Theme.COL_CREAM
-            bar.fill = true
-            bar.clickthrough = true
-            bar:SetPos(-9 - math.floor(w / 2), 11 + (i - 1), 1.0, 0)
-            bar:SetSize(w, 1)
+
+        local menuH = (#options * 24) + 4
+        local menuPanel = Widgets.createContentFrame(targetContent, 12, btnY + 28, -24, menuH, 1.0, 0, false)
+        menuPanel.hidden = true
+        local menuBg = ui.Rectangle.new(menuPanel)
+        menuBg.colour = Theme.COL_BG_SOLID
+        menuBg.fill = true
+        menuBg.clickthrough = true
+        menuBg:SetPos(1, 1)
+        menuBg:SetSize(-2, -2, 1.0, 1.0)
+
+        local menuRows = {}
+        local dd = { panel = menuPanel }
+        function dd.close()
+            if menuPanel and not menuPanel.hidden then
+                menuPanel.hidden = true
+            end
         end
+        function dd.toggle()
+            if not menuPanel then return end
+            local opening = menuPanel.hidden
+            if opening then
+                closeAllHubDropdowns(dd)
+                local activeId = getActiveId()
+                for _, row in ipairs(menuRows) do
+                    local isSel = (row.opt.id == activeId)
+                    row.bg.colour = isSel and Theme.makeColour(0.24, 0.20, 0.12, 0.96) or Theme.makeColour(0.12, 0.11, 0.09, 0.98)
+                    row.marker.hidden = not isSel
+                    row.text.colour = isSel and Theme.COL_GOLD or Theme.COL_WHITE
+                end
+                menuPanel.hidden = false
+                if menuPanel.MoveToFront then menuPanel:MoveToFront() end
+            else
+                dd.close()
+            end
+        end
+
+        for idx, opt in ipairs(options) do
+            local rowLayer = ui.Layer.new(menuPanel)
+            rowLayer.clickthrough = false
+            rowLayer:SetPos(2, 2 + (idx - 1) * 24)
+            rowLayer:SetSize(-4, 24, 1.0, 0)
+
+            local rBg = ui.Rectangle.new(rowLayer)
+            rBg.colour = Theme.makeColour(0.12, 0.11, 0.09, 0.98)
+            rBg.fill = true
+            rBg.clickthrough = true
+            rBg:SetPos(0, 0)
+            rBg:SetSize(0, 0, 1.0, 1.0)
+
+            local rMarker = ui.Rectangle.new(rowLayer)
+            rMarker.colour = Theme.COL_GOLD
+            rMarker.fill = true
+            rMarker.clickthrough = true
+            rMarker:SetPos(0, 2)
+            rMarker:SetSize(3, 20)
+            rMarker.hidden = true
+
+            local rTxt = Widgets.createText(rowLayer, Theme.COL_WHITE, 8, 2, -12, 20, opt.menuLabel or opt.label, 0, 0, 1.0, 0)
+            local rowObj = { root = rowLayer, bg = rBg, marker = rMarker, text = rTxt, opt = opt }
+            local resetOptTip = self:bindDelayedTooltip({ root = rowLayer }, opt.menuLabel, opt.tooltip, true)
+
+            if rowLayer.Subscribe and ui and ui.Hook then
+                if ui.Hook.ONCLICK then
+                    rowLayer:Subscribe(ui.Hook.ONCLICK, function()
+                        if resetOptTip then resetOptTip() end
+                        dd.close()
+                        onSelect(opt)
+                        return false
+                    end)
+                end
+                if ui.Hook.ONMOUSEOVER then
+                    rowLayer:Subscribe(ui.Hook.ONMOUSEOVER, "hub_dd_hover", function()
+                        rBg.colour = Theme.makeColour(0.26, 0.22, 0.14, 0.98)
+                        return false
+                    end)
+                end
+                if ui.Hook.ONMOUSELEAVE then
+                    rowLayer:Subscribe(ui.Hook.ONMOUSELEAVE, "hub_dd_hover", function()
+                        local activeId = getActiveId()
+                        rBg.colour = (opt.id == activeId) and Theme.makeColour(0.24, 0.20, 0.12, 0.96) or Theme.makeColour(0.12, 0.11, 0.09, 0.98)
+                        return false
+                    end)
+                end
+            end
+            menuRows[idx] = rowObj
+        end
+
+        table.insert(hubDropdowns, dd)
+        return dd
     end
 
-    local menuH = (#LEVEL_FILTER_MODES * 24) + 4
-    lvlMenuPanel = Widgets.createContentFrame(targetContent, 12, lvlBtnY + 28, -24, menuH, 1.0, 0, false)
-    lvlMenuPanel.hidden = true
-    local lvlMenuBg = ui.Rectangle.new(lvlMenuPanel)
-    lvlMenuBg.colour = Theme.COL_BG_SOLID
-    lvlMenuBg.fill = true
-    lvlMenuBg.clickthrough = true
-    lvlMenuBg:SetPos(1, 1)
-    lvlMenuBg:SetSize(-2, -2, 1.0, 1.0)
-
-    for idx, opt in ipairs(LEVEL_FILTER_MODES) do
-        local rowLayer = ui.Layer.new(lvlMenuPanel)
-        rowLayer.clickthrough = false
-        rowLayer:SetPos(2, 2 + (idx - 1) * 24)
-        rowLayer:SetSize(-4, 24, 1.0, 0)
-
-        local rBg = ui.Rectangle.new(rowLayer)
-        rBg.colour = Theme.makeColour(0.12, 0.11, 0.09, 0.98)
-        rBg.fill = true
-        rBg.clickthrough = true
-        rBg:SetPos(0, 0)
-        rBg:SetSize(0, 0, 1.0, 1.0)
-
-        local rMarker = ui.Rectangle.new(rowLayer)
-        rMarker.colour = Theme.COL_GOLD
-        rMarker.fill = true
-        rMarker.clickthrough = true
-        rMarker:SetPos(0, 2)
-        rMarker:SetSize(3, 20)
-        rMarker.hidden = true
-
-        local rTxt = Widgets.createText(rowLayer, Theme.COL_WHITE, 8, 2, -12, 20, opt.menuLabel or opt.label, 0, 0, 1.0, 0)
-        local rowObj = { root = rowLayer, bg = rBg, marker = rMarker, text = rTxt, opt = opt }
-        local resetOptTip = self:bindDelayedTooltip({ root = rowLayer }, opt.menuLabel, opt.tooltip, true)
-
-        if rowLayer.Subscribe and ui and ui.Hook then
-            if ui.Hook.ONCLICK then
-                rowLayer:Subscribe(ui.Hook.ONCLICK, function()
-                    if resetOptTip then resetOptTip() end
-                    closeHubLevelDropdown()
-                    if self.tracker and self.tracker.setLevelFilterMode then
-                        self.tracker:setLevelFilterMode(opt.id)
-                        self:refresh()
-                        self:refreshHub()
-                    end
-                    return false
-                end)
-            end
-            if ui.Hook.ONMOUSEOVER then
-                rowLayer:Subscribe(ui.Hook.ONMOUSEOVER, "hub_dd_hover", function()
-                    rBg.colour = Theme.makeColour(0.26, 0.22, 0.14, 0.98)
-                    return false
-                end)
-            end
-            if ui.Hook.ONMOUSELEAVE then
-                rowLayer:Subscribe(ui.Hook.ONMOUSELEAVE, "hub_dd_hover", function()
-                    local activeId = (self.tracker and self.tracker.levelFilterMode) or "partial"
-                    rBg.colour = (opt.id == activeId) and Theme.makeColour(0.24, 0.20, 0.12, 0.96) or Theme.makeColour(0.12, 0.11, 0.09, 0.98)
-                    return false
-                end)
+    lvlDropdown = buildHubDropdown(
+        self.hubBtnLevelFilter,
+        lvlBtnY,
+        LEVEL_FILTER_MODES,
+        function() return (self.tracker and self.tracker.levelFilterMode) or "partial" end,
+        function(opt)
+            if self.tracker and self.tracker.setLevelFilterMode then
+                self.tracker:setLevelFilterMode(opt.id)
+                self:refresh()
+                self:refreshHub()
             end
         end
-        lvlMenuRows[idx] = rowObj
-    end
-    self.hubDropdown = lvlMenuPanel
+    )
+
+    locateMatsDropdown = buildHubDropdown(
+        self.hubBtnPrioritiseCaches,
+        locateMatsBtnY,
+        LOCATE_MATS_MODES,
+        function() return (self.prioritiseCaches ~= false) and "caches" or "both" end,
+        function(opt)
+            self:setPrioritiseCaches(opt.id == "caches")
+            self:refresh()
+            self:refreshHub()
+        end
+    )
+
+    self.hubDropdown = lvlDropdown and lvlDropdown.panel or nil
 
     if scrollHost and scrollHost.SetContentHeight then
         scrollHost:SetContentHeight(curY)
@@ -2937,7 +2991,15 @@ function Window:refreshHub()
     end
     if self.hubBtnPrioritiseCaches then
         local cOnly = (self.prioritiseCaches ~= false)
-        self.hubBtnPrioritiseCaches.setLabel(cOnly and "Locate Mats: Caches Only (100%)" or "Locate Mats: Caches + Hotspots")
+        local modeId = cOnly and "caches" or "both"
+        local lbl = LOCATE_MATS_MODES[1].label
+        for _, opt in ipairs(LOCATE_MATS_MODES) do
+            if opt.id == modeId then
+                lbl = opt.label
+                break
+            end
+        end
+        self.hubBtnPrioritiseCaches.setLabel(lbl)
         self.hubBtnPrioritiseCaches.setActive(cOnly)
     end
     if self.hubScrollView and self.hubScrollView.Refresh then
