@@ -17,6 +17,24 @@ local MAX_DEPTH      = 7
 local COL_FILL    = Theme.makeColour(0.0, 1.0, 0.95, 0.30)
 local COL_EDGE    = Theme.makeColour(0.0, 1.0, 0.95, 1.0)
 
+local PULSE_STEPS = 32
+local PULSE_FILL  = {}
+local PULSE_EDGE  = {}
+for i = 0, PULSE_STEPS - 1 do
+    local wave = 0.5 - 0.5 * math.cos((i / PULSE_STEPS) * math.pi * 2)
+    PULSE_FILL[i + 1] = Theme.makeColour(0.0, 1.0, 0.95, 0.08 + 0.48 * wave)
+    PULSE_EDGE[i + 1] = Theme.makeColour(0.0, 1.0, 0.95, 0.25 + 0.75 * wave)
+end
+
+local function applyPulseToBox(box, fillCol, edgeCol)
+    if not box or not box.fill or box.fill.hidden then return end
+    box.fill.colour = fillCol
+    if box.top   then box.top.colour   = edgeCol end
+    if box.bot   then box.bot.colour   = edgeCol end
+    if box.left  then box.left.colour  = edgeCol end
+    if box.right then box.right.colour = edgeCol end
+end
+
 function ItemHighlight.new()
     local self = setmetatable({}, ItemHighlight)
     self.byKey         = {}
@@ -544,15 +562,21 @@ end
 local function resolveDialogRowTarget(comp, fallbackHost)
     local cur = comp
     local guard = 0
+    local bestHost, bestRow, bestX, bestY, bestW, bestH = nil, nil, 0, 0, 0, 0
     while cur and guard < 4 do
         local p = cur.parent
         local h = cur.height or 0
         local w = cur.width or 0
         if p and p.IterateDynamicComponents and h >= 12 and h <= 68 and w >= 40 then
-            return p, cur, cur.x or 0, cur.y or 0, w, h
+            if w >= bestW then
+                bestHost, bestRow, bestX, bestY, bestW, bestH = p, cur, cur.x or 0, cur.y or 0, w, h
+            end
         end
         cur = p
         guard = guard + 1
+    end
+    if bestHost and bestRow then
+        return bestHost, bestRow, bestX, bestY, bestW, bestH
     end
     local host = (comp.parent and comp.parent.IterateDynamicComponents and comp.parent) or fallbackHost
     if not host or not host.IterateDynamicComponents then return nil end
@@ -810,6 +834,26 @@ function ItemHighlight:update(itemPatterns, dialogTerms, mapDynIds, runInvScan)
     for key, rec in pairs(self.byKey) do
         if not want[key] and rec.layer and not rec.layer.hidden then
             pcall(function() rec.layer.hidden = true end)
+        end
+    end
+end
+
+function ItemHighlight:tickPulse()
+    local idx = ((self._pulseTick or 0) % PULSE_STEPS) + 1
+    self._pulseTick = idx
+    local fillCol = PULSE_FILL[idx]
+    local edgeCol = PULSE_EDGE[idx]
+    for _, rec in pairs(self.byKey) do
+        if rec.layer and not rec.layer.hidden then
+            applyPulseToBox(rec, fillCol, edgeCol)
+        end
+    end
+    for _, stateKey in ipairs({ "_digsiteMapState", "_orthenMapState" }) do
+        local st = self[stateKey]
+        if st and st.boxes then
+            for _, box in ipairs(st.boxes) do
+                applyPulseToBox(box, fillCol, edgeCol)
+            end
         end
     end
 end
