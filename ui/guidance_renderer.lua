@@ -415,7 +415,17 @@ function GuidanceRenderer.draw(self, parentW, parentH)
 
     -- Tier 2: Direct World Line when within loaded range (<= 42 tiles) and target projects cleanly on-screen
     if chebDist <= MAX_LINE_RADIUS and pPos then
-        local tPos = projectVerifiedWorldPoint(targetEnt, targetCoord, 40)
+        local h = step.targetHeight or 40
+        local tPos = projectVerifiedWorldPoint(targetEnt, targetCoord, h)
+        if tPos and step.targetSubZ and step.targetSubZ ~= 0 then
+            local tPos1 = projectVerifiedWorldPoint(targetEnt, { level = targetCoord.level or 0, x = targetCoord.x, z = targetCoord.z + 1 }, h)
+            if tPos1 then
+                tPos = {
+                    x = tPos.x + (tPos1.x - tPos.x) * step.targetSubZ,
+                    y = tPos.y + (tPos1.y - tPos.y) * step.targetSubZ,
+                }
+            end
+        end
         if tPos and tPos.x >= 24 and tPos.x <= (parentW - 24) and tPos.y >= 24 and tPos.y <= (parentH - 24) then
             local dx, dy = tPos.x - px, tPos.y - py
             local sLen = math.sqrt(dx * dx + dy * dy)
