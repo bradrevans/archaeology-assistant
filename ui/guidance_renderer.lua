@@ -179,22 +179,7 @@ local function computeScreenDirection(pCoord, targetCoord)
     if lenW < 0.01 then return nil, nil end
     local ux, uz = dxW / lenW, dzW / lenW
 
-    -- 1. Nearby tile tangent (4 tiles ahead, strictly inside loaded 32-tile scene)
-    local p0 = projectVerifiedWorldPoint(nil, pCoord, 0)
-    if p0 then
-        local nx = math.floor(pCoord.x + ux * 4 + 0.5)
-        local nz = math.floor(pCoord.z + uz * 4 + 0.5)
-        if nx ~= pCoord.x or nz ~= pCoord.z then
-            local p1 = projectVerifiedWorldPoint(nil, { level = pCoord.level or 0, x = nx, z = nz }, 0)
-            if p1 then
-                local sx, sy = p1.x - p0.x, p1.y - p0.y
-                local sl = math.sqrt(sx * sx + sy * sy)
-                if sl > 0.5 then return sx / sl, sy / sl end
-            end
-        end
-    end
-
-    -- 2. Camera basis vector fallback (Quest Helper farTargetEdge math)
+    -- 1. Camera basis vector (smooth, unquantized, immune to terrain height / chasm spikes)
     if Camera and Camera.GetPosition and Camera.GetFocusPosition then
         local okCam, sx, sy = pcall(function()
             local cam = Camera.GetPosition()
@@ -214,6 +199,21 @@ local function computeScreenDirection(pCoord, targetCoord)
         if okCam and sx and sy then
             local sl = math.sqrt(sx * sx + sy * sy)
             if sl > 1e-4 then return sx / sl, sy / sl end
+        end
+    end
+
+    -- 2. Fallback: nearby tile tangent if Camera API is unavailable
+    local p0 = projectVerifiedWorldPoint(nil, pCoord, 0)
+    if p0 then
+        local nx = math.floor(pCoord.x + ux * 6 + 0.5)
+        local nz = math.floor(pCoord.z + uz * 6 + 0.5)
+        if nx ~= pCoord.x or nz ~= pCoord.z then
+            local p1 = projectVerifiedWorldPoint(nil, { level = pCoord.level or 0, x = nx, z = nz }, 0)
+            if p1 then
+                local sx, sy = p1.x - p0.x, p1.y - p0.y
+                local sl = math.sqrt(sx * sx + sy * sy)
+                if sl > 0.5 then return sx / sl, sy / sl end
+            end
         end
     end
 
