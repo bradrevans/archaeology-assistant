@@ -132,11 +132,12 @@ Locations.DIG_SITES = {
     },
     ["Moonrise"] = {
         name = "Moonrise",
-        arrival = { level = 0, x = 4418, z = 3443 },
+        arrival = { level = 0, x = 3714, z = 1651 },
         mapDynId = 8,
         travelItems = {},
         zones = {
-            { level = 0, minX = 4305, maxX = 4490, minZ = 3390, maxZ = 3505, sub = "periphery" },
+            { level = 0, minX = 3550, maxX = 3850, minZ = 1520, maxZ = 1800, sub = "periphery" },
+            { level = 0, minX = 4250, maxX = 4520, minZ = 3340, maxZ = 3540, sub = "periphery" },
             { level = 1, minX = 3710, maxX = 3778, minZ = 7998, maxZ = 8066, sub = "depths" },
         },
     },
@@ -376,7 +377,7 @@ Locations.TRANSITIONS = {
     },
     ["Moonrise"] = {
         periphery = {
-            depths = { level = 0, x = 4446, z = 3457, label = "Enter Moonrise Temple doors", cfg = "arch_moonrise_temple_entrance", objIds = { 137388 }, dlg = { "enter", "depths", "temple", "yes" } },
+            depths = { level = 0, x = 3742, z = 1665, label = "Enter Moonrise Temple doors", cfg = "arch_moonrise_temple_entrance", objIds = { 137388 }, dlg = { "enter", "depths", "temple", "yes" } },
         },
         depths = {
             periphery = { level = 1, x = 3743, z = 8059, label = "Exit Moonrise Temple doors", cfg = "arch_moonrise_temple_exit", objIds = { 137389 } },
@@ -392,7 +393,7 @@ Locations.HOTSPOTS = {
     ["amphitheatre debris"] = { name = "Amphitheatre debris", site = "Everlight", coords = { {0,3768,3283}, {0,3771,3286}, {0,3769,3290}, {0,3749,3293}, {0,3754,3294}, {0,3749,3299} } },
     ["ancient magick munitions"] = { name = "Ancient magick munitions", site = "Kharid-et", coords = { {0,2652,7587}, {0,2658,7586}, {0,2656,7587} } },
     ["animal trophies"] = { name = "Animal trophies", site = "Infernal Source", coords = { {3,2656,7397}, {3,2659,7392}, {3,2661,7399} } },
-    ["arbour rubble"] = { name = "Arbour rubble", site = "Moonrise", coords = { {0,4408,3446}, {0,4408,3450}, {0,4411,3448} } },
+    ["arbour rubble"] = { name = "Arbour rubble", site = "Moonrise", coords = { {0,3704,1654}, {0,3704,1658}, {0,3707,1656} } },
     ["armarium debris"] = { name = "Armarium debris", site = "Kharid-et", coords = { {0,2488,7589}, {0,2486,7592}, {0,2490,7595} } },
     ["aughra remains"] = { name = "Aughra remains", site = "Orthen", coords = { {1,1101,213}, {1,1107,210}, {1,1110,205} } },
     ["autopsy table"] = { name = "Autopsy table", site = "Orthen", coords = { {0,1250,99}, {0,1246,95}, {0,1244,102}, {0,1238,98}, {0,1244,90} } },
@@ -447,7 +448,7 @@ Locations.HOTSPOTS = {
     ["legionary remains"] = { name = "Legionary remains", site = "Kharid-et", coords = { {0,2436,7595}, {0,2438,7594}, {0,2438,7600} } },
     ["lodge art storage"] = { name = "Lodge art storage", site = "Infernal Source", coords = { {0,2591,7335}, {0,2597,7336}, {0,2599,7331} } },
     ["lodge bar storage"] = { name = "Lodge bar storage", site = "Infernal Source", coords = { {0,2590,7326}, {0,2594,7320}, {0,2596,7325} } },
-    ["lunar wheel debris"] = { name = "Lunar wheel debris", site = "Moonrise", coords = { {0,4439,3435}, {0,4442,3426}, {0,4450,3432} } },
+    ["lunar wheel debris"] = { name = "Lunar wheel debris", site = "Moonrise", coords = { {0,3735,1643}, {0,3738,1634}, {0,3746,1640} } },
     ["makeshift pie oven"] = { name = "Makeshift pie oven", site = "Warforge", coords = { {0,2301,7370}, {0,2302,7365}, {0,2301,7368}, {0,2303,7363} } },
     ["marketplace debris"] = { name = "Marketplace debris", site = "Senntisten", coords = { {0,1672,1327}, {0,1667,1325}, {0,1668,1321} } },
     ["ministry remains"] = { name = "Ministry remains", site = "Senntisten", coords = { {0,1746,1245}, {0,1741,1244}, {0,1745,1241} } },
@@ -469,7 +470,7 @@ Locations.HOTSPOTS = {
     ["saurthen debris"] = { name = "Saurthen debris", site = "Orthen", coords = { {0,1246,230}, {0,1250,226}, {0,1246,222}, {0,1247,215}, {0,1251,211}, {0,1256,210} } },
     ["security booth"] = { name = "Security booth", site = "Daemonheim", coords = { {1,2221,9257}, {1,2224,9253}, {1,2224,9258} } },
     ["shakroth remains"] = { name = "Shakroth remains", site = "Infernal Source", coords = { {3,2606,7464}, {3,2612,7464}, {3,2618,7468}, {3,2655,7452}, {3,2661,7452}, {3,2665,7449} } },
-    ["shrine debris"] = { name = "Shrine debris", site = "Moonrise", coords = { {0,4433,3452}, {0,4436,3444}, {0,4442,3448} } },
+    ["shrine debris"] = { name = "Shrine debris", site = "Moonrise", coords = { {0,3729,1660}, {0,3732,1652}, {0,3738,1656} } },
     ["stadio debris"] = { name = "Stadio debris", site = "Everlight", coords = { {0,3815,3177}, {0,3818,3181}, {0,3819,3174} } },
     ["standing stone debris"] = { name = "Standing stone debris", site = "Memorial to Guthix", coords = { {0,2280,3541} } },
     ["stockpiled art"] = { name = "Stockpiled art", site = "Everlight", coords = { {1,2341,7515}, {1,2335,7523}, {1,2330,7525} } },
@@ -483,7 +484,7 @@ Locations.HOTSPOTS = {
     ["warforge scrap pile"] = { name = "Warforge scrap pile", site = "Warforge", coords = { {0,2286,7394}, {0,2284,7392}, {0,2287,7391} } },
     ["warforge weapon rack"] = { name = "Warforge weapon rack", site = "Warforge", coords = { {0,2290,7365}, {0,2291,7363}, {0,2290,7360} } },
     ["weapons research debris"] = { name = "Weapons research debris", site = "Stormguard Citadel", coords = { {1,2399,7213}, {1,2402,7204}, {1,2405,7212}, {1,2407,7205}, {1,2409,7212} } },
-    ["weaver hut debris"] = { name = "Weaver's hut debris", site = "Moonrise", coords = { {0,4417,3428}, {0,4423,3425}, {0,4429,3428} } },
+    ["weaver hut debris"] = { name = "Weaver's hut debris", site = "Moonrise", coords = { {0,3713,1636}, {0,3719,1633}, {0,3725,1636} } },
     ["xolo mine"] = { name = "Xolo mine", site = "Orthen", coords = { {0,1258,226}, {0,1254,225}, {0,1255,221} } },
     ["xolo remains"] = { name = "Xolo remains", site = "Orthen", coords = { {0,1241,213}, {0,1244,211}, {0,1242,208} } },
     ["yu'biusk animal pen"] = { name = "Yu'biusk animal pen", site = "Warforge", coords = { {0,2293,7338}, {0,2295,7331}, {0,2287,7337} } },
@@ -891,6 +892,36 @@ function Locations.resolveGuidanceStep(focusTarget, pCoord, extraLearnedCoords)
             if bestStep then
                 return bestStep
             end
+        end
+    elseif not curSite and focusTarget.siteKey and Locations.TRANSITIONS[focusTarget.siteKey] then
+        -- 2b. Player is just outside a dig site's strict zone bounds (e.g. at a teleport arrival pad).
+        -- If a transition into the target's sub-zone is nearby on the same level, guide them there instead of offsite.
+        local destSite = focusTarget.siteKey
+        local siteTrans = Locations.TRANSITIONS[destSite]
+        local bestStep, bestDist = nil, 200
+        for fromSub, fromMap in pairs(siteTrans) do
+            for _, sc in ipairs(allCoords) do
+                if sc.siteKey == destSite and sc.sub and sc.sub ~= fromSub then
+                    local tr = fromMap[sc.sub]
+                    if tr then
+                        local pt, d, lbl, cfg, objIds, dlg = resolveBestTransitionPoint(tr, pCoord)
+                        if pt and (pt.level or 0) == (pCoord.level or 0) and d <= bestDist then
+                            bestDist = d
+                            bestStep = {
+                                stage       = "transition",
+                                targetCoord = pt,
+                                label       = lbl,
+                                cfgPattern  = cfg,
+                                objIds      = objIds,
+                                dialogTerms = dlg,
+                            }
+                        end
+                    end
+                end
+            end
+        end
+        if bestStep then
+            return bestStep
         end
     end
 

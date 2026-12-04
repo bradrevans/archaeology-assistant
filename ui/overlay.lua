@@ -472,26 +472,24 @@ local function scanFocusScene(self, pCoord)
 
         if (wantObjMap or wantCfg) and preStep.targetCoord then
             local targetDistSq = computeDistSq(cg, preStep.targetCoord)
-            if targetDistSq <= 144 then
-                local sig = getLocConfigSignature(loc)
-                local idMatch = wantObjMap and sig and (
-                    (sig.cfgId and wantObjMap[sig.cfgId]) or (sig.pCfgId and wantObjMap[sig.pCfgId])
+            local sig = getLocConfigSignature(loc)
+            local idMatch = wantObjMap and sig and (
+                (sig.cfgId and wantObjMap[sig.cfgId]) or (sig.pCfgId and wantObjMap[sig.pCfgId])
+            )
+            local cfgMatch = false
+            if not idMatch and wantCfg and sig and (targetDistSq <= 36 or #wantCfg >= 8) then
+                local okDN, dispN = pcall(getEntityDisplayName, loc)
+                local combined = string.lower(
+                    tostring(sig.cfgName or "") .. " " .. tostring(sig.pCfgName or "")
+                    .. " " .. tostring(sig.pName or "") .. " " .. tostring((okDN and dispN) or "")
                 )
-                local cfgMatch = false
-                if not idMatch and wantCfg and targetDistSq <= 36 and sig then
-                    local okDN, dispN = pcall(getEntityDisplayName, loc)
-                    local combined = string.lower(
-                        tostring(sig.cfgName or "") .. " " .. tostring(sig.pCfgName or "")
-                        .. " " .. tostring(sig.pName or "") .. " " .. tostring((okDN and dispN) or "")
-                    )
-                    cfgMatch = (combined ~= "" and string.find(combined, wantCfg, 1, true) ~= nil)
-                end
-                if idMatch or cfgMatch then
-                    local score = (idMatch and 0 or 1000) + targetDistSq
-                    if score < bestTransScore then
-                        bestTransScore = score
-                        self._liveTransitionEntity = { entity = loc, coordGrid = cg, distSq = d2 }
-                    end
+                cfgMatch = (combined ~= "" and string.find(combined, wantCfg, 1, true) ~= nil)
+            end
+            if idMatch or cfgMatch then
+                local score = (idMatch and 0 or 1000) + math.min(targetDistSq, 100000) + d2
+                if score < bestTransScore then
+                    bestTransScore = score
+                    self._liveTransitionEntity = { entity = loc, coordGrid = cg, distSq = d2 }
                 end
             end
         end
