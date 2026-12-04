@@ -598,6 +598,10 @@ function Overlay:updateFocusLogic(forceScan)
             step.targetCoord  = self._liveTransitionEntity.coordGrid
             step.targetEntity = self._liveTransitionEntity.entity
         end
+        if step and step.targetCoord and (step.cfgPattern == "teleportation device" or step.cfgPattern == "arch_orthen_moksha") then
+            local tc = step.targetCoord
+            step.targetCoord = { level = tc.level or 0, x = tc.x + 1, z = tc.z + 1 }
+        end
     end
     self._currentGuidanceStep = step
 
