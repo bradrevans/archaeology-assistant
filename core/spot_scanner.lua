@@ -112,15 +112,21 @@ local function getLocConfigSignature(loc)
     end
 
     local op1Upper = op1Name and string.upper(op1Name) or ""
+    local hasArchNameSignal = string.find(combinedUpper, "ARCH", 1, true) ~= nil
+        or string.find(combinedUpper, "EXCAVAT", 1, true) ~= nil
+        or string.find(combinedUpper, "HOTSPOT", 1, true) ~= nil
+        or string.find(combinedUpper, "CACHE", 1, true) ~= nil
+    local hasArchCursorSignal = string.find(op1Upper, "ARCH", 1, true) ~= nil
+        or string.find(op1Upper, "EXCAVAT", 1, true) ~= nil
+        or string.find(op1Upper, "MATTOCK", 1, true) ~= nil
+        or string.find(op1Upper, "DIG", 1, true) ~= nil
+
     if op1Cursor ~= nil then
         if containsAnyToken(op1Upper, NEGATIVE_CURSOR_TOKENS) then
             tier = tier - 8
         else
             tier = tier + 8
-            if string.find(op1Upper, "ARCH", 1, true)
-                or string.find(op1Upper, "EXCAVAT", 1, true)
-                or string.find(op1Upper, "MATTOCK", 1, true)
-                or string.find(op1Upper, "DIG", 1, true) then
+            if hasArchCursorSignal then
                 tier = tier + 4
             end
         end
@@ -133,8 +139,13 @@ local function getLocConfigSignature(loc)
         tier = tier + 1
     end
 
+    local hasAnyMetadata = (cfgName ~= nil and cfgName ~= "")
+        or (pCfgName ~= nil and pCfgName ~= "")
+        or (op1Name ~= nil and op1Name ~= "")
+    local allow = (tier >= 0) and (not hasAnyMetadata or hasArchNameSignal or hasArchCursorSignal)
+
     local sig = {
-        allow    = (tier >= 0),
+        allow    = allow,
         tier     = tier,
         sigKey   = cacheKey,
         cfgId    = cfgId,
