@@ -598,9 +598,21 @@ function Overlay:updateFocusLogic(forceScan)
             step.targetCoord  = self._liveTransitionEntity.coordGrid
             step.targetEntity = self._liveTransitionEntity.entity
         end
-        if step and step.targetCoord and (step.cfgPattern == "teleportation device" or step.cfgPattern == "arch_orthen_moksha") then
+        if step and step.targetCoord then
             local tc = step.targetCoord
-            step.targetCoord = { level = tc.level or 0, x = tc.x + 1, z = tc.z + 1 }
+            if step.cfgPattern == "teleportation device" or step.cfgPattern == "arch_orthen_moksha" then
+                step.targetCoord = { level = tc.level or 0, x = tc.x + 1, z = tc.z + 1 }
+            elseif step.cfgPattern == "arch_planning_map" then
+                step.targetCoord = { level = tc.level or 0, x = tc.x, z = tc.z }
+                step.targetSubZ = 0.5
+                step.targetHeight = 220
+            elseif step.label and string.find(step.label, "Infernal Source lift", 1, true) then
+                step.targetCoord = { level = tc.level or 0, x = tc.x + 1, z = tc.z + 1 }
+                step.targetHeight = -1474
+            elseif step.cfgPattern == "arch_kharidet_entrance" then
+                step.targetCoord = { level = tc.level or 0, x = tc.x + 1, z = tc.z }
+                step.targetHeight = -2000
+            end
         end
     end
     self._currentGuidanceStep = step
@@ -707,6 +719,9 @@ function Overlay:onLogic()
             self:ensureFocusWidgetsBuilt()
         end
         self:updateFocusLogic(false)
+        if self.focusTarget and self.itemHighlightsEnabled ~= false and self.itemHighlight and self.itemHighlight.tickPulse then
+            self.itemHighlight:tickPulse()
+        end
     end
     if not self.enabled and not self.focusTarget then
         if #self.activeSpots > 0 then
