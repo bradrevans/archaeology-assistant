@@ -472,24 +472,26 @@ local function scanFocusScene(self, pCoord)
 
         if (wantObjMap or wantCfg) and preStep.targetCoord then
             local targetDistSq = computeDistSq(cg, preStep.targetCoord)
-            local sig = getLocConfigSignature(loc)
-            local idMatch = wantObjMap and sig and (
-                (sig.cfgId and wantObjMap[sig.cfgId]) or (sig.pCfgId and wantObjMap[sig.pCfgId])
-            )
-            local cfgMatch = false
-            if not idMatch and wantCfg and sig and (targetDistSq <= 36 or #wantCfg >= 8) then
-                local okDN, dispN = pcall(getEntityDisplayName, loc)
-                local combined = string.lower(
-                    tostring(sig.cfgName or "") .. " " .. tostring(sig.pCfgName or "")
-                    .. " " .. tostring(sig.pName or "") .. " " .. tostring((okDN and dispN) or "")
+            if targetDistSq <= 144 then
+                local sig = getLocConfigSignature(loc)
+                local idMatch = wantObjMap and sig and (
+                    (sig.cfgId and wantObjMap[sig.cfgId]) or (sig.pCfgId and wantObjMap[sig.pCfgId])
                 )
-                cfgMatch = (combined ~= "" and string.find(combined, wantCfg, 1, true) ~= nil)
-            end
-            if idMatch or cfgMatch then
-                local score = (idMatch and 0 or 1000) + math.min(targetDistSq, 100000) + d2
-                if score < bestTransScore then
-                    bestTransScore = score
-                    self._liveTransitionEntity = { entity = loc, coordGrid = cg, distSq = d2 }
+                local cfgMatch = false
+                if not idMatch and wantCfg and targetDistSq <= 36 and sig then
+                    local okDN, dispN = pcall(getEntityDisplayName, loc)
+                    local combined = string.lower(
+                        tostring(sig.cfgName or "") .. " " .. tostring(sig.pCfgName or "")
+                        .. " " .. tostring(sig.pName or "") .. " " .. tostring((okDN and dispN) or "")
+                    )
+                    cfgMatch = (combined ~= "" and string.find(combined, wantCfg, 1, true) ~= nil)
+                end
+                if idMatch or cfgMatch then
+                    local score = (idMatch and 0 or 1000) + targetDistSq
+                    if score < bestTransScore then
+                        bestTransScore = score
+                        self._liveTransitionEntity = { entity = loc, coordGrid = cg, distSq = d2 }
+                    end
                 end
             end
         end
@@ -575,9 +577,15 @@ function Overlay:updateFocusLogic(forceScan)
 
     local learned = NavMemory.getSpotsForKeys(self.focusTarget.focusKeys)
     local step = nil
+    local liveSameZone = false
     if self._liveFocusSpot and isEntityAlive(self._liveFocusSpot.entity)
         and self._liveFocusSpot.coordGrid
         and (self._liveFocusSpot.coordGrid.level or 0) == (pCoord.level or 0) then
+        local pSite, pSub = Locations.findZoneAt(pCoord)
+        local sSite, sSub = Locations.findZoneAt(self._liveFocusSpot.coordGrid)
+        liveSameZone = (not pSub or not sSub) or (pSite == sSite and pSub == sSub)
+    end
+    if liveSameZone then
         step = {
             stage        = "onsite",
             targetCoord  = self._liveFocusSpot.coordGrid,
@@ -1053,7 +1061,7 @@ function Overlay:scanWorldSpots(force)
         return
     end
 
-    local px, pz            = pCoord.x, pCoord.z
+    local px, pz, pl        = pCoord.x, pCoord.z, pCoord.level or 0
     local matched           = {}
     local seenCoords        = {}
 
@@ -1061,6 +1069,7 @@ function Overlay:scanWorldSpots(force)
         if not isEntityAlive(loc) then return end
         local okC, cg = pcall(getEntityCoordGrid, loc)
         if not okC or not cg then return end
+        if (cg.level or 0) ~= pl then return end
         local lx, lz = cg.x, cg.z
         if not lx or not lz then return end
         if px and pz and (math.abs(lx - px) > 32 or math.abs(lz - pz) > 32) then
