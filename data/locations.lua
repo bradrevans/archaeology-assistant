@@ -106,7 +106,7 @@ Locations.DIG_SITES = {
         travelItems = {},
         zones = {
             { level = 1, minX = 5500, maxX = 5570, minZ = 2810, maxZ = 2880, sub = "nodon" },
-            { minX = 5376, maxX = 5695, minZ = 2112, maxZ = 2943, sub = "anachronia_alt" },
+            { minX = 5312, maxX = 5695, minZ = 2112, maxZ = 2943, sub = "anachronia_alt" },
             { minX = 3648, maxX = 4224, minZ = 4000, maxZ = 4544, sub = "anachronia" },
             { level = 0, minX = 1214, maxX = 1282, minZ = 62, maxZ = 130, sub = "outpost" },
             { level = 0, minX = 1214, maxX = 1282, minZ = 190, maxZ = 258, sub = "xolo" },
@@ -435,12 +435,21 @@ Locations.TRANSITIONS = {
     },
     ["Orthen"] = {
         anachronia = {
-            varanus  = { level = 0, x = 3908, z = 4258, label = "Use Orthen teleportation device -> Crypt of Varanus", candidates = { {0,3908,4258}, {0,3780,4330}, {0,4049,4448}, {0,4119,4077} }, cfg = "teleportation device", objIds = { 119029, 119030, 119031, 119034 }, dlg = { "crypt of varanus", "varanus", "crypt" }, alt = { level = 0, x = 3792, z = 4336, radius = 48, label = "Enter Crypt of Varanus door", cfg = "door" } },
-            outpost  = { level = 0, x = 3908, z = 4258, label = "Use Orthen teleportation device -> Observation Outpost", candidates = { {0,3908,4258}, {0,3780,4330}, {0,4049,4448}, {0,4119,4077} }, cfg = "teleportation device", objIds = { 119029, 119030, 119031, 119034 }, dlg = { "observation outpost", "outpost" }, alt = { level = 0, x = 4057, z = 4451, radius = 48, label = "Enter Observation Outpost door", cfg = "door" } },
-            moksha   = { level = 0, x = 3908, z = 4258, label = "Use Orthen teleportation device -> Moksha Ritual Site", candidates = { {0,3908,4258}, {0,3780,4330}, {0,4049,4448}, {0,4119,4077} }, cfg = "teleportation device", objIds = { 119029, 119030, 119031, 119034 }, dlg = { "moksha ritual site", "moksha", "ritual site" }, alt = { level = 0, x = 3981, z = 4129, radius = 48, label = "Enter Moksha Ritual Site stairs", cfg = "arch_orthen_moksha_surface_entrance" } },
-            xolo     = { level = 0, x = 3908, z = 4258, label = "Use Orthen teleportation device -> Xolo City", candidates = { {0,3908,4258}, {0,3780,4330}, {0,4049,4448}, {0,4119,4077} }, cfg = "teleportation device", objIds = { 119029, 119030, 119031, 119034 }, dlg = { "xolo city", "xolo" }, alt = { level = 0, x = 4141, z = 4077, radius = 48, label = "Enter Xolo City door", cfg = "arch_orthen_xolo_city_entrance" } },
+            varanus  = { level = 0, x = 3908, z = 4258, label = "Use Orthen teleportation device -> Crypt of Varanus", candidates = { {0,3908,4258}, {0,3780,4330}, {0,4049,4448}, {0,4119,4077} }, cfg = "teleportation device", objIds = { 119029, 119030, 119031, 119034 }, dlg = { "crypt of varanus", "varanus", "crypt" }, orthenNode = "varanus", alt = { level = 0, x = 3792, z = 4336, radius = 48, label = "Enter Crypt of Varanus door", cfg = "door" } },
+            outpost  = { level = 0, x = 3908, z = 4258, label = "Use Orthen teleportation device -> Observation Outpost", candidates = { {0,3908,4258}, {0,3780,4330}, {0,4049,4448}, {0,4119,4077} }, cfg = "teleportation device", objIds = { 119029, 119030, 119031, 119034 }, dlg = { "observation outpost", "outpost" }, orthenNode = "outpost", alt = { level = 0, x = 4057, z = 4451, radius = 48, label = "Enter Observation Outpost door", cfg = "door" } },
+            moksha   = { level = 0, x = 3908, z = 4258, label = "Use Orthen teleportation device -> Moksha Ritual Site", candidates = { {0,3908,4258}, {0,3780,4330}, {0,4049,4448}, {0,4119,4077} }, cfg = "teleportation device", objIds = { 119029, 119030, 119031, 119034 }, dlg = { "moksha ritual site", "moksha", "ritual site" }, orthenNode = "moksha", alt = { level = 0, x = 3981, z = 4129, radius = 48, label = "Enter Moksha Ritual Site stairs", cfg = "arch_orthen_moksha_surface_entrance" } },
+            xolo     = { level = 0, x = 3908, z = 4258, label = "Use Orthen teleportation device -> Xolo City", candidates = { {0,3908,4258}, {0,3780,4330}, {0,4049,4448}, {0,4119,4077} }, cfg = "teleportation device", objIds = { 119029, 119030, 119031, 119034 }, dlg = { "xolo city", "xolo" }, orthenNode = "xolo", alt = { level = 0, x = 4141, z = 4077, radius = 48, label = "Enter Xolo City door", cfg = "arch_orthen_xolo_city_entrance" } },
             nodon    = { level = 0, x = 3972, z = 4322, label = "Enter Nodon Hibernatorium ruins", cfg = "door" },
             rex_lair = { level = 0, x = 4050, z = 4286, label = "Enter Rex Matriarch lair", cfg = "entrance" },
+        },
+        anachronia_alt = {
+            varanus    = { level = 0, x = 5435, z = 2345, label = "Use Orthen teleportation device -> Crypt of Varanus", cfg = "teleportation device", objIds = { 119029, 119030, 119031, 119034 }, dlg = { "crypt of varanus", "varanus", "crypt" }, orthenNode = "varanus", alt = { level = 0, x = 5328, z = 2416, radius = 48, label = "Enter Crypt of Varanus door", cfg = "door" } },
+            outpost    = { level = 0, x = 5435, z = 2345, label = "Use Orthen teleportation device -> Observation Outpost", cfg = "teleportation device", objIds = { 119029, 119030, 119031, 119034 }, dlg = { "observation outpost", "outpost" }, orthenNode = "outpost", alt = { level = 0, x = 5593, z = 2531, radius = 48, label = "Enter Observation Outpost door", cfg = "door" } },
+            moksha     = { level = 0, x = 5435, z = 2345, label = "Use Orthen teleportation device -> Moksha Ritual Site", cfg = "teleportation device", objIds = { 119029, 119030, 119031, 119034 }, dlg = { "moksha ritual site", "moksha", "ritual site" }, orthenNode = "moksha", alt = { level = 0, x = 5517, z = 2209, radius = 48, label = "Enter Moksha Ritual Site stairs", cfg = "arch_orthen_moksha_surface_entrance" } },
+            xolo       = { level = 0, x = 5435, z = 2345, label = "Use Orthen teleportation device -> Xolo City", cfg = "teleportation device", objIds = { 119029, 119030, 119031, 119034 }, dlg = { "xolo city", "xolo" }, orthenNode = "xolo", alt = { level = 0, x = 5677, z = 2157, radius = 48, label = "Enter Xolo City door", cfg = "arch_orthen_xolo_city_entrance" } },
+            anachronia = { level = 0, x = 5435, z = 2345, label = "Use Orthen teleportation device -> Base Camp", cfg = "teleportation device", objIds = { 119029, 119030, 119031, 119034 }, dlg = { "base camp", "anachronia" } },
+            nodon      = { level = 0, x = 5435, z = 2345, label = "Use Orthen teleportation device -> Base Camp", cfg = "teleportation device", objIds = { 119029, 119030, 119031, 119034 }, dlg = { "base camp", "anachronia" } },
+            rex_lair   = { level = 0, x = 5435, z = 2345, label = "Use Orthen teleportation device -> Base Camp", cfg = "teleportation device", objIds = { 119029, 119030, 119031, 119034 }, dlg = { "base camp", "anachronia" } },
         },
         varanus = {
             anachronia = { level = 2, x = 1118, z = 102, label = "Exit Crypt of Varanus stairs", cfg = "arch_orthen_crypt_of_varanus_exit", objIds = { 119043 } },
@@ -946,11 +955,42 @@ function Locations.getMaterialFocusSpec(item, prioritiseCaches)
     }
 end
 
+local ORTHEN_NODE_MIN_MQ = {
+    varanus = 2,
+    outpost = 3,
+    moksha  = 4,
+    xolo    = 5,
+}
+
+local function isOrthenNodeUnlocked(nodeKey)
+    if not nodeKey or not var then return true end
+    local vbTbl = var.VarBit or var.Varbit
+    local okDone, doneVb = pcall(function() return vbTbl and vbTbl.ARCH_MYSTERY_ORTHEN_PORTALS_COMPLETED end)
+    local okMq, mqVb = pcall(function() return vbTbl and vbTbl.ARCH_ORTHEN_MQ_PORTALS end)
+    local okPerm, permVp = pcall(function() return var.VarPlayer and var.VarPlayer.ARCH_ORTHEN_PERM1 end)
+    if okDone and doneVb and (doneVb.value or 0) >= 1 then
+        return true
+    end
+    local minReq = ORTHEN_NODE_MIN_MQ[nodeKey]
+    if not minReq then return true end
+    if okMq and mqVb then
+        return (mqVb.value or 0) >= minReq
+    end
+    if okPerm and permVp and type(permVp.value) == "number" then
+        local mqVal = (permVp.value >> 15) & 0xF
+        return mqVal >= minReq
+    end
+    return true
+end
+
 local function resolveBestTransitionPoint(tr, pCoord)
-    if tr.alt and (tr.alt.level or 0) == (pCoord.level or 0) then
-        local altCheb = math.max(math.abs(tr.alt.x - pCoord.x), math.abs(tr.alt.z - pCoord.z))
-        if altCheb <= (tr.alt.radius or 48) then
-            return { level = tr.alt.level or 0, x = tr.alt.x, z = tr.alt.z }, altCheb, tr.alt.label or tr.label, tr.alt.cfg or tr.cfg, tr.alt.objIds, tr.alt.dlg
+    if tr.alt then
+        local forceAlt = (tr.orthenNode ~= nil) and (not isOrthenNodeUnlocked(tr.orthenNode))
+        if forceAlt or (tr.alt.level or 0) == (pCoord.level or 0) then
+            local altCheb = math.max(math.abs(tr.alt.x - pCoord.x), math.abs(tr.alt.z - pCoord.z))
+            if forceAlt or altCheb <= (tr.alt.radius or 48) then
+                return { level = tr.alt.level or 0, x = tr.alt.x, z = tr.alt.z }, altCheb, tr.alt.label or tr.label, tr.alt.cfg or tr.cfg, tr.alt.objIds, tr.alt.dlg
+            end
         end
     end
     if tr.candidates then

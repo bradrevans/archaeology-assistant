@@ -662,7 +662,7 @@ DIG_SITES_SPEC: dict[str, dict] = {
         "travelItems": [],
         "zones": [
             {"level": 1, "minX": 5500, "maxX": 5570, "minZ": 2810, "maxZ": 2880, "sub": "nodon"},
-            {"level": None, "minX": 5376, "maxX": 5695, "minZ": 2112, "maxZ": 2943, "sub": "anachronia_alt"},
+            {"level": None, "minX": 5312, "maxX": 5695, "minZ": 2112, "maxZ": 2943, "sub": "anachronia_alt"},
             {"level": None, "minX": 3648, "maxX": 4224, "minZ": 4000, "maxZ": 4544, "sub": "anachronia"},
             {"level": 0, "minX": 1214, "maxX": 1282, "minZ": 62, "maxZ": 130, "sub": "outpost"},
             {"level": 0, "minX": 1214, "maxX": 1282, "minZ": 190, "maxZ": 258, "sub": "xolo"},
@@ -733,6 +733,7 @@ def mk_tr(
     alt: tuple[tuple[int, int, int], int, str, str | None] | None = None,
     dlg: list[str] | None = None,
     via: str | None = None,
+    orthen_node: str | None = None,
 ) -> dict:
     pts = [coord_or_list] if isinstance(coord_or_list, tuple) else list(coord_or_list)
     return {
@@ -743,6 +744,7 @@ def mk_tr(
         "alt": alt,
         "dlg": dlg,
         "via": via,
+        "orthen_node": orthen_node,
     }
 
 
@@ -758,6 +760,8 @@ def fmt_tr_spec(tr: dict) -> str:
         fields.append("objIds = { " + ", ".join(str(i) for i in tr["obj_ids"]) + " }")
     if tr["dlg"]:
         fields.append("dlg = { " + ", ".join(f'"{lua_escape(d)}"' for d in tr["dlg"]) + " }")
+    if tr.get("orthen_node"):
+        fields.append(f'orthenNode = "{lua_escape(tr["orthen_node"])}"')
     if tr["alt"]:
         (al, ax, az), rad, alabel, acfg = tr["alt"]
         af = [f"level = {al}", f"x = {ax}", f"z = {az}", f"radius = {rad}", f'label = "{lua_escape(alabel)}"']
@@ -978,12 +982,21 @@ def build_transitions_spec(td: dict) -> dict[str, dict[str, dict[str, dict]]]:
         },
         "Orthen": {
             "anachronia": {
-                "varanus": mk_tr(ort["surface_teles"], "Use Orthen teleportation device -> Crypt of Varanus", "teleportation device", [119029, 119030, 119031, 119034], (ort["varanus_door"], 48, "Enter Crypt of Varanus door", "door"), dlg=["crypt of varanus", "varanus", "crypt"], via="varanus"),
-                "outpost": mk_tr(ort["surface_teles"], "Use Orthen teleportation device -> Observation Outpost", "teleportation device", [119029, 119030, 119031, 119034], (ort["outpost_door"], 48, "Enter Observation Outpost door", "door"), dlg=["observation outpost", "outpost"], via="outpost"),
-                "moksha": mk_tr(ort["surface_teles"], "Use Orthen teleportation device -> Moksha Ritual Site", "teleportation device", [119029, 119030, 119031, 119034], (ort["moksha_stairs"], 48, "Enter Moksha Ritual Site stairs", "arch_orthen_moksha_surface_entrance"), dlg=["moksha ritual site", "moksha", "ritual site"], via="moksha"),
-                "xolo": mk_tr(ort["surface_teles"], "Use Orthen teleportation device -> Xolo City", "teleportation device", [119029, 119030, 119031, 119034], (ort["xolo_door"], 48, "Enter Xolo City door", "arch_orthen_xolo_city_entrance"), dlg=["xolo city", "xolo"], via="xolo"),
+                "varanus": mk_tr(ort["surface_teles"], "Use Orthen teleportation device -> Crypt of Varanus", "teleportation device", [119029, 119030, 119031, 119034], (ort["varanus_door"], 48, "Enter Crypt of Varanus door", "door"), dlg=["crypt of varanus", "varanus", "crypt"], via="varanus", orthen_node="varanus"),
+                "outpost": mk_tr(ort["surface_teles"], "Use Orthen teleportation device -> Observation Outpost", "teleportation device", [119029, 119030, 119031, 119034], (ort["outpost_door"], 48, "Enter Observation Outpost door", "door"), dlg=["observation outpost", "outpost"], via="outpost", orthen_node="outpost"),
+                "moksha": mk_tr(ort["surface_teles"], "Use Orthen teleportation device -> Moksha Ritual Site", "teleportation device", [119029, 119030, 119031, 119034], (ort["moksha_stairs"], 48, "Enter Moksha Ritual Site stairs", "arch_orthen_moksha_surface_entrance"), dlg=["moksha ritual site", "moksha", "ritual site"], via="moksha", orthen_node="moksha"),
+                "xolo": mk_tr(ort["surface_teles"], "Use Orthen teleportation device -> Xolo City", "teleportation device", [119029, 119030, 119031, 119034], (ort["xolo_door"], 48, "Enter Xolo City door", "arch_orthen_xolo_city_entrance"), dlg=["xolo city", "xolo"], via="xolo", orthen_node="xolo"),
                 "nodon": mk_tr(ort["nodon_in"], "Enter Nodon Hibernatorium ruins", "door", via="nodon"),
                 "rex_lair": mk_tr(ort["rex_in"], "Enter Rex Matriarch lair", "entrance", via="rex_lair"),
+            },
+            "anachronia_alt": {
+                "varanus": mk_tr((0, 5435, 2345), "Use Orthen teleportation device -> Crypt of Varanus", "teleportation device", [119029, 119030, 119031, 119034], ((0, ort["varanus_door"][1] + 1536, ort["varanus_door"][2] - 1920), 48, "Enter Crypt of Varanus door", "door"), dlg=["crypt of varanus", "varanus", "crypt"], via="varanus", orthen_node="varanus"),
+                "outpost": mk_tr((0, 5435, 2345), "Use Orthen teleportation device -> Observation Outpost", "teleportation device", [119029, 119030, 119031, 119034], ((0, ort["outpost_door"][1] + 1536, ort["outpost_door"][2] - 1920), 48, "Enter Observation Outpost door", "door"), dlg=["observation outpost", "outpost"], via="outpost", orthen_node="outpost"),
+                "moksha": mk_tr((0, 5435, 2345), "Use Orthen teleportation device -> Moksha Ritual Site", "teleportation device", [119029, 119030, 119031, 119034], ((0, ort["moksha_stairs"][1] + 1536, ort["moksha_stairs"][2] - 1920), 48, "Enter Moksha Ritual Site stairs", "arch_orthen_moksha_surface_entrance"), dlg=["moksha ritual site", "moksha", "ritual site"], via="moksha", orthen_node="moksha"),
+                "xolo": mk_tr((0, 5435, 2345), "Use Orthen teleportation device -> Xolo City", "teleportation device", [119029, 119030, 119031, 119034], ((0, ort["xolo_door"][1] + 1536, ort["xolo_door"][2] - 1920), 48, "Enter Xolo City door", "arch_orthen_xolo_city_entrance"), dlg=["xolo city", "xolo"], via="xolo", orthen_node="xolo"),
+                "anachronia": mk_tr((0, 5435, 2345), "Use Orthen teleportation device -> Base Camp", "teleportation device", [119029, 119030, 119031, 119034], dlg=["base camp", "anachronia"], via="anachronia"),
+                "nodon": mk_tr((0, 5435, 2345), "Use Orthen teleportation device -> Base Camp", "teleportation device", [119029, 119030, 119031, 119034], dlg=["base camp", "anachronia"], via="anachronia"),
+                "rex_lair": mk_tr((0, 5435, 2345), "Use Orthen teleportation device -> Base Camp", "teleportation device", [119029, 119030, 119031, 119034], dlg=["base camp", "anachronia"], via="anachronia"),
             },
             "varanus": {
                 "anachronia": mk_tr(ort["varanus_exit"], "Exit Crypt of Varanus stairs", "arch_orthen_crypt_of_varanus_exit", [119043], via="anachronia"),
@@ -1619,11 +1632,42 @@ function Locations.getMaterialFocusSpec(item, prioritiseCaches)
     }
 end
 
+local ORTHEN_NODE_MIN_MQ = {
+    varanus = 2,
+    outpost = 3,
+    moksha  = 4,
+    xolo    = 5,
+}
+
+local function isOrthenNodeUnlocked(nodeKey)
+    if not nodeKey or not var then return true end
+    local vbTbl = var.VarBit or var.Varbit
+    local okDone, doneVb = pcall(function() return vbTbl and vbTbl.ARCH_MYSTERY_ORTHEN_PORTALS_COMPLETED end)
+    local okMq, mqVb = pcall(function() return vbTbl and vbTbl.ARCH_ORTHEN_MQ_PORTALS end)
+    local okPerm, permVp = pcall(function() return var.VarPlayer and var.VarPlayer.ARCH_ORTHEN_PERM1 end)
+    if okDone and doneVb and (doneVb.value or 0) >= 1 then
+        return true
+    end
+    local minReq = ORTHEN_NODE_MIN_MQ[nodeKey]
+    if not minReq then return true end
+    if okMq and mqVb then
+        return (mqVb.value or 0) >= minReq
+    end
+    if okPerm and permVp and type(permVp.value) == "number" then
+        local mqVal = (permVp.value >> 15) & 0xF
+        return mqVal >= minReq
+    end
+    return true
+end
+
 local function resolveBestTransitionPoint(tr, pCoord)
-    if tr.alt and (tr.alt.level or 0) == (pCoord.level or 0) then
-        local altCheb = math.max(math.abs(tr.alt.x - pCoord.x), math.abs(tr.alt.z - pCoord.z))
-        if altCheb <= (tr.alt.radius or 48) then
-            return { level = tr.alt.level or 0, x = tr.alt.x, z = tr.alt.z }, altCheb, tr.alt.label or tr.label, tr.alt.cfg or tr.cfg, tr.alt.objIds, tr.alt.dlg
+    if tr.alt then
+        local forceAlt = (tr.orthenNode ~= nil) and (not isOrthenNodeUnlocked(tr.orthenNode))
+        if forceAlt or (tr.alt.level or 0) == (pCoord.level or 0) then
+            local altCheb = math.max(math.abs(tr.alt.x - pCoord.x), math.abs(tr.alt.z - pCoord.z))
+            if forceAlt or altCheb <= (tr.alt.radius or 48) then
+                return { level = tr.alt.level or 0, x = tr.alt.x, z = tr.alt.z }, altCheb, tr.alt.label or tr.label, tr.alt.cfg or tr.cfg, tr.alt.objIds, tr.alt.dlg
+            end
         end
     end
     if tr.candidates then
