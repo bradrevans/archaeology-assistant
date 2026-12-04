@@ -43,9 +43,11 @@ function Hotspots.findMatch(rawName)
     end
     local lowerClean = Utils.normalizeName(cleaned)
     local normClean = Hotspots.normalizeKey(cleaned)
+    local noAposClean = string.gsub(string.gsub(lowerClean, "’", "'"), "'s", "s")
     for name, data in pairs(Hotspots.BY_NAME) do
         local lowerKey = string.lower(name)
-        if lowerClean == lowerKey or normClean == Hotspots.normalizeKey(name) then
+        local noAposKey = string.gsub(string.gsub(lowerKey, "’", "'"), "'s", "s")
+        if lowerClean == lowerKey or normClean == Hotspots.normalizeKey(name) or noAposClean == noAposKey then
             return finish(data, name)
         end
     end

@@ -104,7 +104,8 @@ local function getLocConfigSignature(loc)
     local tier = 0
     if string.find(combinedUpper, "EXCAVAT", 1, true)
         or string.find(combinedUpper, "HOTSPOT", 1, true)
-        or string.find(combinedUpper, "CACHE", 1, true) then
+        or string.find(combinedUpper, "CACHE", 1, true)
+        or string.find(combinedUpper, "ARCH_", 1, true) then
         tier = tier + 16
     end
     if containsAnyToken(combinedUpper, NEGATIVE_LOC_NAME_TOKENS) then
@@ -238,8 +239,10 @@ local function classifyFromConfigSig(sig)
     local cfgStr = sig.pCfgName or sig.cfgName
     if type(cfgStr) == "string" and cfgStr ~= "" then
         local upper = string.upper(cfgStr)
-        if string.sub(upper, 1, 16) == "ARCH_EXCAVATION_" then
-            local body = string.sub(cfgStr, 17)
+        if string.sub(upper, 1, 16) == "ARCH_EXCAVATION_" or string.sub(upper, 1, 5) == "ARCH_" then
+            local body = (string.sub(upper, 1, 16) == "ARCH_EXCAVATION_")
+                and string.sub(cfgStr, 17)
+                or string.sub(cfgStr, 6)
             body = string.gsub(body, "_[Uu][Nn][Cc][Oo][Vv][Ee][Rr][Ee][Dd]$", "")
             body = string.gsub(body, "_[Cc][Oo][Vv][Ee][Rr][Ee][Dd]$", "")
             body = string.gsub(body, "_[Mm][Uu][Ll][Tt][Ii]$", "")
