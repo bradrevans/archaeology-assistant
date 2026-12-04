@@ -376,26 +376,46 @@ local function matchTermRank(content, paddedTerms)
     return nil
 end
 
---- Highlights matching dig site buttons on interface 667:11.
-function ItemHighlight:updateDigsiteMap(dynMap)
+local ORTHEN_TERM_TO_DYN = {
+    { term = "base camp",   dynId = 0 },
+    { term = "anachronia",  dynId = 0 },
+    { term = "varanus",     dynId = 1 },
+    { term = "crypt",       dynId = 1 },
+    { term = "outpost",     dynId = 2 },
+    { term = "moksha",      dynId = 3 },
+    { term = "ritual site", dynId = 3 },
+    { term = "xolo",        dynId = 4 },
+}
+
+local function hideMapButtons(self, stateKey)
+    local st = self[stateKey]
+    if st and st.boxes then
+        for _, box in ipairs(st.boxes) do
+            hideBox(box)
+        end
+    end
+end
+
+local function updateMapButtons(self, stateKey, ifaceId, compId, dynMap)
     if not dynMap or not next(dynMap) or not ui or not ui.Interfaces or not ui.Interfaces.GetComponent then
-        self:hideDigsiteMap()
+        hideMapButtons(self, stateKey)
         return
     end
-    local okH, host = pcall(ui.Interfaces.GetComponent, ui.Interfaces, 667, 11)
+    local okH, host = pcall(ui.Interfaces.GetComponent, ui.Interfaces, ifaceId, compId)
     if not okH or not host or host.hidden or not host.IterateDynamicComponents then
-        self.mapHost = nil
-        self.mapLayer = nil
-        self.mapBoxes = nil
+        self[stateKey] = nil
         return
     end
+
+    local st = self[stateKey]
+    local curLayer = st and st.layer or nil
 
     -- Phase 1: Read-only collect
     local targets = {}
     local layerAlive = false
     pcall(function()
         host:IterateDynamicComponents(function(child)
-            if child == self.mapLayer then
+            if child == curLayer then
                 layerAlive = true
             else
                 local did = child and child.dynamicID
@@ -413,18 +433,16 @@ function ItemHighlight:updateDigsiteMap(dynMap)
     end)
 
     if #targets == 0 then
-        self:hideDigsiteMap()
+        hideMapButtons(self, stateKey)
         return
     end
 
     -- Phase 2: Apply outside iteration
-    if self.mapHost ~= host or not layerAlive or not self.mapLayer then
-        if self.mapLayer and layerAlive then
-            pcall(function() self.mapLayer:Destroy() end)
+    if not st or st.host ~= host or not layerAlive or not st.layer then
+        if curLayer and layerAlive then
+            pcall(function() curLayer:Destroy() end)
         end
-        self.mapHost = nil
-        self.mapLayer = nil
-        self.mapBoxes = nil
+        self[stateKey] = nil
         local okL, layer = pcall(function()
             local l = ui.Layer.new(host)
             if not l then return nil end
@@ -435,45 +453,66 @@ function ItemHighlight:updateDigsiteMap(dynMap)
             return l
         end)
         if not okL or not layer then
-            self:hideDigsiteMap()
             return
         end
         self.ownLayers[layer] = true
-        self.mapHost = host
-        self.mapLayer = layer
-        self.mapBoxes = {}
+        st = { host = host, layer = layer, boxes = {} }
+        self[stateKey] = st
     end
 
-    self.mapBoxes = self.mapBoxes or {}
+    st.boxes = st.boxes or {}
     local used = 0
     for _, t in ipairs(targets) do
         used = used + 1
-        local box = self.mapBoxes[used]
+        local box = st.boxes[used]
         if not box then
-            local okB, created = pcall(createBoxOnLayer, self.mapLayer)
+            local okB, created = pcall(createBoxOnLayer, st.layer)
             if okB and created then
                 box = created
-                self.mapBoxes[used] = box
+                st.boxes[used] = box
             end
         end
         if box then
             pcall(layoutBox, box, t.x - 3, t.y - 3, t.w + 6, t.h + 6)
         end
     end
-    if self.mapLayer and self.mapLayer.MoveToFront then
-        pcall(function() self.mapLayer:MoveToFront() end)
+    if st.layer and st.layer.MoveToFront then
+        pcall(function() st.layer:MoveToFront() end)
     end
-    for i = used + 1, #self.mapBoxes do
-        hideBox(self.mapBoxes[i])
+    for i = used + 1, #st.boxes do
+        hideBox(st.boxes[i])
     end
 end
 
+--- Highlights matching dig site buttons on interface 667:11.
+function ItemHighlight:updateDigsiteMap(dynMap)
+    updateMapButtons(self, "_digsiteMapState", 667, 11, dynMap)
+end
+
 function ItemHighlight:hideDigsiteMap()
-    if self.mapBoxes then
-        for _, box in ipairs(self.mapBoxes) do
-            hideBox(box)
+    hideMapButtons(self, "_digsiteMapState")
+end
+
+--- Highlights matching Orthen teleportation device buttons on interface 71:9.
+function ItemHighlight:updateOrthenMap(dialogTerms)
+    if not dialogTerms or #dialogTerms == 0 then
+        self:hideOrthenMap()
+        return
+    end
+    local dynMap = {}
+    for _, rawTerm in ipairs(dialogTerms) do
+        local low = string.lower(tostring(rawTerm))
+        for _, m in ipairs(ORTHEN_TERM_TO_DYN) do
+            if string.find(low, m.term, 1, true) then
+                dynMap[m.dynId] = true
+            end
         end
     end
+    updateMapButtons(self, "_orthenMapState", 71, 9, dynMap)
+end
+
+function ItemHighlight:hideOrthenMap()
+    hideMapButtons(self, "_orthenMapState")
 end
 
 local function ensureChoiceSetup(self)
@@ -594,6 +633,7 @@ end
 function ItemHighlight:update(itemPatterns, dialogTerms, mapDynIds, runInvScan)
     if not ui or not ui.Interfaces then return end
     self:updateDigsiteMap(mapDynIds)
+    self:updateOrthenMap(dialogTerms)
     self:prune()
 
     local hasItems = itemPatterns and #itemPatterns > 0
@@ -786,6 +826,7 @@ end
 
 function ItemHighlight:hideAll()
     self:hideDigsiteMap()
+    self:hideOrthenMap()
     self:hideSlots()
 end
 
