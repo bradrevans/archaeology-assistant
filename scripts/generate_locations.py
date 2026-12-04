@@ -46,13 +46,7 @@ TRANSITION_WIKI_PAGES = [
     "Secret passage",
     "Portal (Dungeon of Disorder)",
     "Portal chamber (scenery)",
-    "Leo portal",
-    "Cancer portal",
-    "Taurus portal",
-    "Pisces portal",
-    "Capricorn portal",
-    "Sagittarius portal",
-    "Aquarius portal",
+    "Chaos portal",
     "Stormguard portal",
     "Gravitational core",
     "Stormguard Citadel - Howl's workshop excavation site",
@@ -111,7 +105,7 @@ def parse_coords_from_wikitext(by_id: dict[int, dict], wt: str) -> list[tuple[in
     for pat in (
         r"\{\{[Oo]bject map\s*\|([^{}]+)\}\}",
         r"\{\{MaterialCacheLocLine\s*\|([^{}]+)\}\}",
-        r"\{\{[Oo]bjectLocLine\s*\|([^{}]+)\}\}",
+        r"\{\{[Oo]bjectLocLine\s*\|((?:[^{}]|\{\{[^{}]*\}\})+)\}\}",
     ):
         for m in re.finditer(pat, wt):
             body = m.group(1)
@@ -526,22 +520,12 @@ def extract_transitions_data(by_id: dict[int, dict]) -> dict:
             "disorder_exit": disorder_to_cellar,
             "disorder_portal": pick_in_box(parsed["Portal (Dungeon of Disorder)"], 0, 2624, 2687, 7296, 7359)[0],
             "vestibule_exit": pick_in_box(parsed["Portal chamber (scenery)"], 3, 2560, 2687, 7360, 7487)[0],
-            "vest_to_harr": (
-                pick_in_box(parsed["Leo portal"], 3)
-                + pick_in_box(parsed["Cancer portal"], 3)
-                + pick_in_box(parsed["Taurus portal"], 3)
-                + pick_in_box(parsed["Pisces portal"], 3)
-            ),
-            "harr_to_vest": (
-                pick_in_box(parsed["Leo portal"], 2)
-                + pick_in_box(parsed["Cancer portal"], 2)
-                + pick_in_box(parsed["Taurus portal"], 2)
-                + pick_in_box(parsed["Pisces portal"], 2)
-            ),
-            "vest_to_dagon": pick_in_box(parsed["Sagittarius portal"], 3) + pick_in_box(parsed["Aquarius portal"], 3),
-            "dagon_to_vest": pick_in_box(parsed["Sagittarius portal"], 1) + pick_in_box(parsed["Aquarius portal"], 1),
-            "harr_to_dagon": pick_in_box(parsed["Capricorn portal"], 2)[0],
-            "dagon_to_harr": pick_in_box(parsed["Capricorn portal"], 1)[0],
+            "chaos_p3": [c for c in parsed.get("Chaos portal", []) if c[0] == 3],
+            "chaos_p2": [c for c in parsed.get("Chaos portal", []) if c[0] == 2],
+            "dagon_p3": (3, 2657, 7400),
+            "dagon_p2_down": (2, 2622, 7454),
+            "dagon_p2_up": (2, 2651, 7406),
+            "dagon_p1": (1, 2622, 7448),
         },
         "stormguard": {
             "portal_surface": pick_in_box(parsed["Stormguard portal"], 0, 2655, 2705, 3380, 3425)[0],
@@ -585,7 +569,7 @@ def extract_transitions_data(by_id: dict[int, dict]) -> dict:
             "depths_2_down": pick_in_box(parsed["Staircase (Depths excavation site)"], 2, 2174, 2242, 9214, 9282)[0],
         },
         "moonrise": {
-            "temple_in": pick_in_box(parsed["Temple doors"], 0, 4350, 4490, 3390, 3505)[0],
+            "temple_in": (lambda c: (c[0], c[1] - 704, c[2] - 1792))(pick_in_box(parsed["Temple doors"], 0, 4350, 4490, 3390, 3505)[0]),
             "temple_out": pick_in_box(parsed["Temple doors"], 1, 3710, 3778, 7998, 8066)[0],
         },
     }
@@ -635,8 +619,16 @@ DIG_SITES_SPEC: dict[str, dict] = {
             {"level": 0, "minX": 3250, "maxX": 3315, "minZ": 3480, "maxZ": 3530, "sub": "surface"},
             {"level": 0, "minX": 2558, "maxX": 2623, "minZ": 7294, "maxZ": 7360, "sub": "cellar"},
             {"level": 0, "minX": 2624, "maxX": 2690, "minZ": 7294, "maxZ": 7360, "sub": "disorder"},
-            {"level": 3, "minX": 2558, "maxX": 2690, "minZ": 7358, "maxZ": 7490, "sub": "vestibule"},
-            {"level": 2, "minX": 2558, "maxX": 2690, "minZ": 7358, "maxZ": 7490, "sub": "harrowing"},
+            {"level": 3, "minX": 2558, "maxX": 2649, "minZ": 7358, "maxZ": 7445, "sub": "vestibule_sw"},
+            {"level": 3, "minX": 2558, "maxX": 2649, "minZ": 7446, "maxZ": 7490, "sub": "vestibule_nw"},
+            {"level": 3, "minX": 2650, "maxX": 2690, "minZ": 7358, "maxZ": 7420, "sub": "vestibule_se"},
+            {"level": 3, "minX": 2650, "maxX": 2690, "minZ": 7421, "maxZ": 7490, "sub": "vestibule_ne"},
+            {"level": 2, "minX": 2624, "maxX": 2690, "minZ": 7358, "maxZ": 7425, "sub": "harrowing_east"},
+            {"level": 2, "minX": 2638, "maxX": 2690, "minZ": 7426, "maxZ": 7490, "sub": "harrowing_east"},
+            {"level": 2, "minX": 2599, "maxX": 2623, "minZ": 7358, "maxZ": 7415, "sub": "harrowing_s"},
+            {"level": 2, "minX": 2558, "maxX": 2598, "minZ": 7358, "maxZ": 7425, "sub": "harrowing_sw"},
+            {"level": 2, "minX": 2558, "maxX": 2609, "minZ": 7426, "maxZ": 7490, "sub": "harrowing_nw"},
+            {"level": 2, "minX": 2610, "maxX": 2637, "minZ": 7426, "maxZ": 7490, "sub": "harrowing_n"},
             {"level": 1, "minX": 2558, "maxX": 2690, "minZ": 7358, "maxZ": 7490, "sub": "dagon"},
         ],
     },
@@ -704,11 +696,11 @@ DIG_SITES_SPEC: dict[str, dict] = {
     },
     "Moonrise": {
         "name": "Moonrise",
-        "arrival": (0, 4418, 3443),
+        "arrival": (0, 3714, 1651),
         "mapDynId": 8,
         "travelItems": [],
         "zones": [
-            {"level": 0, "minX": 4305, "maxX": 4490, "minZ": 3390, "maxZ": 3505, "sub": "periphery"},
+            {"level": 0, "minX": 3550, "maxX": 3850, "minZ": 1520, "maxZ": 1800, "sub": "periphery"},
             {"level": 1, "minX": 3710, "maxX": 3778, "minZ": 7998, "maxZ": 8066, "sub": "depths"},
         ],
     },
@@ -786,6 +778,115 @@ def build_transitions_spec(td: dict) -> dict[str, dict[str, dict[str, dict]]]:
     dm = td["daemonheim"]
     mr = td["moonrise"]
 
+    def expand_bfs_transitions(direct_edges: dict[str, dict[str, dict]], extra_direct: dict[str, dict[str, dict]] | None = None) -> dict[str, dict[str, dict]]:
+        """Expands direct sub-zone edges into an all-pairs shortest-path transition table via BFS."""
+        from collections import deque
+        nodes = set(direct_edges.keys())
+        for u, nbrs in direct_edges.items():
+            nodes.update(nbrs.keys())
+        out: dict[str, dict[str, dict]] = {}
+        for start in sorted(nodes):
+            out[start] = {}
+            q: deque[tuple[str, str]] = deque()
+            visited = {start}
+            for nxt in direct_edges.get(start, {}):
+                visited.add(nxt)
+                q.append((nxt, nxt))
+                tr = dict(direct_edges[start][nxt])
+                tr["via"] = nxt
+                out[start][nxt] = tr
+            while q:
+                cur, first_hop = q.popleft()
+                for nxt in direct_edges.get(cur, {}):
+                    if nxt not in visited:
+                        visited.add(nxt)
+                        q.append((nxt, first_hop))
+                        tr = dict(direct_edges[start][first_hop])
+                        tr["via"] = first_hop
+                        out[start][nxt] = tr
+        if extra_direct:
+            for u, targets in extra_direct.items():
+                out.setdefault(u, {}).update(targets)
+        return out
+
+    def pick_chaos(plane_coords: list[tuple[int, int, int]], minx: int, maxx: int, minz: int, maxz: int) -> tuple[int, int, int]:
+        hits = [c for c in plane_coords if minx <= c[1] <= maxx and minz <= c[2] <= maxz]
+        if not hits:
+            raise RuntimeError(f"No Chaos portal found in ({minx}..{maxx}, {minz}..{maxz})")
+        return hits[0]
+
+    cp3 = inf["chaos_p3"]
+    cp2 = inf["chaos_p2"]
+    infernal_direct = {
+        "surface": {
+            "cellar": mk_tr(inf["surface_lift"], "Descend Infernal Source lift -> Star Lodge Cellar", "lift", dlg=["star lodge", "cellar"]),
+        },
+        "cellar": {
+            "surface": mk_tr(inf["cellar_lift"], "Ascend Star Lodge lift to surface", "lift", dlg=["surface", "up", "exit", "yes"]),
+            "disorder": mk_tr(inf["secret_passage"], "Climb down Secret Passage behind hearth", "arch_infernalsource_cellar_fireplace", [116698, 116699], dlg=["yes", "enter", "climb"]),
+        },
+        "disorder": {
+            "cellar": mk_tr(inf["disorder_exit"], "Climb up stairs to Star Lodge Cellar"),
+            "vestibule_sw": mk_tr(inf["disorder_portal"], "Enter Dungeon of Disorder ritual portal", "portal", [116732, 116734, 116735], dlg=["vestibule", "enter", "yes"]),
+        },
+        "vestibule_sw": {
+            "disorder": mk_tr(inf["vestibule_exit"], "Leave via Portal Chamber", "arch_research_infernalsource_vestibule", [116787, 116788], dlg=["disorder", "leave", "exit", "yes"]),
+            "vestibule_nw": mk_tr(pick_chaos(cp3, 2558, 2600, 7410, 7445), "Enter Chaos portal (north-west)", "arch_infernalsource_chaos_portal", [116736]),
+            "vestibule_se": mk_tr(pick_chaos(cp3, 2640, 2649, 7380, 7395), "Enter Chaos portal toward Dagon portal", "arch_infernalsource_chaos_portal", [116736]),
+        },
+        "vestibule_nw": {
+            "vestibule_sw": mk_tr(pick_chaos(cp3, 2558, 2649, 7446, 7490), "Enter Chaos portal back to Vestibule", "arch_infernalsource_chaos_portal", [116736]),
+        },
+        "vestibule_se": {
+            "vestibule_sw": mk_tr(pick_chaos(cp3, 2650, 2660, 7385, 7395), "Enter Chaos portal toward Vestibule center", "arch_infernalsource_chaos_portal", [116736]),
+            "vestibule_ne": mk_tr(pick_chaos(cp3, 2660, 2675, 7400, 7415), "Enter Chaos portal (north-east)", "arch_infernalsource_chaos_portal", [116736]),
+            "harrowing_east": mk_tr(inf["dagon_p3"], "Enter Dagon portal to The Harrowing", "arch_infernalsource_chaos_portal_v2", [116737]),
+        },
+        "vestibule_ne": {
+            "vestibule_se": mk_tr(pick_chaos(cp3, 2650, 2690, 7421, 7490), "Enter Chaos portal (south)", "arch_infernalsource_chaos_portal", [116736]),
+        },
+        "harrowing_east": {
+            "vestibule_se": mk_tr(inf["dagon_p2_up"], "Enter Dagon portal up to Vestibule", "arch_infernalsource_chaos_portal_v2", [116737]),
+            "harrowing_s": mk_tr(pick_chaos(cp2, 2624, 2640, 7385, 7405), "Enter Chaos portal (south-west)", "arch_infernalsource_chaos_portal", [116736]),
+            "harrowing_n": mk_tr(pick_chaos(cp2, 2638, 2650, 7445, 7460), "Enter Chaos portal (north-west)", "arch_infernalsource_chaos_portal", [116736]),
+        },
+        "harrowing_s": {
+            "harrowing_east": mk_tr(pick_chaos(cp2, 2610, 2623, 7388, 7405), "Enter Chaos portal (east)", "arch_infernalsource_chaos_portal", [116736]),
+            "harrowing_sw": mk_tr(pick_chaos(cp2, 2599, 2605, 7393, 7405), "Enter Chaos portal (west)", "arch_infernalsource_chaos_portal", [116736]),
+        },
+        "harrowing_sw": {
+            "harrowing_s": mk_tr(pick_chaos(cp2, 2592, 2598, 7398, 7410), "Enter Chaos portal (south-east)", "arch_infernalsource_chaos_portal", [116736]),
+            "harrowing_nw": mk_tr(pick_chaos(cp2, 2585, 2595, 7415, 7425), "Enter Chaos portal (north)", "arch_infernalsource_chaos_portal", [116736]),
+        },
+        "harrowing_nw": {
+            "harrowing_sw": mk_tr(pick_chaos(cp2, 2585, 2595, 7426, 7438), "Enter Chaos portal (south)", "arch_infernalsource_chaos_portal", [116736]),
+            "harrowing_n": mk_tr(pick_chaos(cp2, 2600, 2609, 7445, 7460), "Enter Chaos portal (east)", "arch_infernalsource_chaos_portal", [116736]),
+        },
+        "harrowing_n": {
+            "harrowing_nw": mk_tr(pick_chaos(cp2, 2610, 2620, 7448, 7462), "Enter Chaos portal (west)", "arch_infernalsource_chaos_portal", [116736]),
+            "harrowing_east": mk_tr(pick_chaos(cp2, 2630, 2637, 7448, 7462), "Enter Chaos portal (east)", "arch_infernalsource_chaos_portal", [116736]),
+            "dagon": mk_tr(inf["dagon_p2_down"], "Enter Dagon portal to Dagon Overlook", "arch_infernalsource_chaos_portal_v2", [116737]),
+        },
+        "dagon": {
+            "harrowing_n": mk_tr(inf["dagon_p1"], "Enter Dagon portal up to The Harrowing", "arch_infernalsource_chaos_portal_v2", [116737]),
+        },
+    }
+    infernal_direct_lift = {
+        "surface": {
+            "disorder": mk_tr(inf["surface_lift"], "Descend Infernal Source lift -> Dungeon of Disorder", "lift", dlg=["dungeon of disorder", "disorder", "star lodge", "cellar"], via="disorder"),
+            "vestibule_sw": mk_tr(inf["surface_lift"], "Descend Infernal Source lift -> Vestibule of Futility", "lift", dlg=["vestibule of futility", "vestibule", "the source", "dungeon of disorder", "disorder", "star lodge", "cellar"], via="vestibule_sw"),
+            "vestibule_nw": mk_tr(inf["surface_lift"], "Descend Infernal Source lift -> Vestibule of Futility", "lift", dlg=["vestibule of futility", "vestibule", "the source", "dungeon of disorder", "disorder", "star lodge", "cellar"], via="vestibule_sw"),
+            "vestibule_se": mk_tr(inf["surface_lift"], "Descend Infernal Source lift -> Vestibule of Futility", "lift", dlg=["vestibule of futility", "vestibule", "the source", "dungeon of disorder", "disorder", "star lodge", "cellar"], via="vestibule_sw"),
+            "vestibule_ne": mk_tr(inf["surface_lift"], "Descend Infernal Source lift -> Vestibule of Futility", "lift", dlg=["vestibule of futility", "vestibule", "the source", "dungeon of disorder", "disorder", "star lodge", "cellar"], via="vestibule_sw"),
+            "harrowing_east": mk_tr(inf["surface_lift"], "Descend Infernal Source lift -> The Harrowing", "lift", dlg=["the harrowing", "harrowing", "vestibule of futility", "vestibule", "dungeon of disorder", "disorder", "star lodge", "cellar"], via="harrowing_east"),
+            "harrowing_s": mk_tr(inf["surface_lift"], "Descend Infernal Source lift -> The Harrowing", "lift", dlg=["the harrowing", "harrowing", "vestibule of futility", "vestibule", "dungeon of disorder", "disorder", "star lodge", "cellar"], via="harrowing_east"),
+            "harrowing_sw": mk_tr(inf["surface_lift"], "Descend Infernal Source lift -> The Harrowing", "lift", dlg=["the harrowing", "harrowing", "vestibule of futility", "vestibule", "dungeon of disorder", "disorder", "star lodge", "cellar"], via="harrowing_east"),
+            "harrowing_nw": mk_tr(inf["surface_lift"], "Descend Infernal Source lift -> The Harrowing", "lift", dlg=["the harrowing", "harrowing", "vestibule of futility", "vestibule", "dungeon of disorder", "disorder", "star lodge", "cellar"], via="harrowing_east"),
+            "harrowing_n": mk_tr(inf["surface_lift"], "Descend Infernal Source lift -> The Harrowing", "lift", dlg=["the harrowing", "harrowing", "vestibule of futility", "vestibule", "dungeon of disorder", "disorder", "star lodge", "cellar"], via="harrowing_east"),
+            "dagon": mk_tr(inf["surface_lift"], "Descend Infernal Source lift -> Dagon Overlook", "lift", dlg=["dagon overlook", "dagon", "the harrowing", "harrowing", "vestibule of futility", "vestibule", "dungeon of disorder", "disorder", "star lodge", "cellar"], via="dagon"),
+        },
+    }
+
     return {
         "Kharid-et": {
             "exterior": {
@@ -838,50 +939,7 @@ def build_transitions_spec(td: dict) -> dict[str, dict[str, dict[str, dict]]]:
                 "surface": mk_tr(ev["door_underwater"], "Exit door to Everlight surface", None, [116499], dlg=["surface", "ascend", "exit", "leave", "yes"], via="surface"),
             },
         },
-        "Infernal Source": {
-            "surface": {
-                "cellar": mk_tr(inf["surface_lift"], "Descend Infernal Source lift -> Star Lodge Cellar", "lift", dlg=["star lodge", "cellar"], via="cellar"),
-                "disorder": mk_tr(inf["surface_lift"], "Descend Infernal Source lift -> Dungeon of Disorder", "lift", dlg=["dungeon of disorder", "disorder", "star lodge", "cellar"], via="disorder"),
-                "vestibule": mk_tr(inf["surface_lift"], "Descend Infernal Source lift -> Vestibule of Futility", "lift", dlg=["vestibule of futility", "vestibule", "the source", "dungeon of disorder", "disorder", "star lodge", "cellar"], via="vestibule"),
-                "harrowing": mk_tr(inf["surface_lift"], "Descend Infernal Source lift -> The Harrowing", "lift", dlg=["the harrowing", "harrowing", "vestibule of futility", "vestibule", "dungeon of disorder", "disorder", "star lodge", "cellar"], via="harrowing"),
-                "dagon": mk_tr(inf["surface_lift"], "Descend Infernal Source lift -> Dagon Overlook", "lift", dlg=["dagon overlook", "dagon", "the harrowing", "harrowing", "vestibule of futility", "vestibule", "dungeon of disorder", "disorder", "star lodge", "cellar"], via="dagon"),
-            },
-            "cellar": {
-                "surface": mk_tr(inf["cellar_lift"], "Ascend Star Lodge lift to surface", "lift", dlg=["surface", "up", "exit", "yes"], via="surface"),
-                "disorder": mk_tr(inf["secret_passage"], "Climb down Secret Passage behind hearth", "arch_infernalsource_cellar_fireplace", [116698, 116699], dlg=["yes", "enter", "climb"], via="disorder"),
-                "vestibule": mk_tr(inf["secret_passage"], "Climb down Secret Passage behind hearth", "arch_infernalsource_cellar_fireplace", [116698, 116699], dlg=["yes", "enter", "climb"], via="disorder"),
-                "harrowing": mk_tr(inf["secret_passage"], "Climb down Secret Passage behind hearth", "arch_infernalsource_cellar_fireplace", [116698, 116699], dlg=["yes", "enter", "climb"], via="disorder"),
-                "dagon": mk_tr(inf["secret_passage"], "Climb down Secret Passage behind hearth", "arch_infernalsource_cellar_fireplace", [116698, 116699], dlg=["yes", "enter", "climb"], via="disorder"),
-            },
-            "disorder": {
-                "surface": mk_tr(inf["disorder_exit"], "Climb up stairs to Star Lodge Cellar", via="cellar"),
-                "cellar": mk_tr(inf["disorder_exit"], "Climb up stairs to Star Lodge Cellar", via="cellar"),
-                "vestibule": mk_tr(inf["disorder_portal"], "Enter Dungeon of Disorder ritual portal", "portal", [116732, 116734, 116735], dlg=["vestibule", "enter", "yes"], via="vestibule"),
-                "harrowing": mk_tr(inf["disorder_portal"], "Enter Dungeon of Disorder ritual portal", "portal", [116732, 116734, 116735], dlg=["harrowing", "vestibule", "enter", "yes"], via="vestibule"),
-                "dagon": mk_tr(inf["disorder_portal"], "Enter Dungeon of Disorder ritual portal", "portal", [116732, 116734, 116735], dlg=["dagon", "vestibule", "enter", "yes"], via="vestibule"),
-            },
-            "vestibule": {
-                "surface": mk_tr(inf["vestibule_exit"], "Leave via Portal Chamber", "arch_research_infernalsource_vestibule", [116787, 116788], dlg=["surface", "leave", "exit", "disorder", "yes"], via="disorder"),
-                "cellar": mk_tr(inf["vestibule_exit"], "Leave via Portal Chamber", "arch_research_infernalsource_vestibule", [116787, 116788], dlg=["cellar", "disorder", "leave", "exit", "yes"], via="disorder"),
-                "disorder": mk_tr(inf["vestibule_exit"], "Leave via Portal Chamber", "arch_research_infernalsource_vestibule", [116787, 116788], dlg=["disorder", "leave", "exit", "yes"], via="disorder"),
-                "harrowing": mk_tr(inf["vest_to_harr"], "Enter red Dagon portal to The Harrowing", "arch_infernalsource_malebranche_portal", [116741, 116743, 116744, 116751], via="harrowing"),
-                "dagon": mk_tr(inf["vest_to_dagon"], "Enter red Dagon portal to Dagon Overlook", "arch_infernalsource_malebranche_portal", [116748, 116750], via="dagon"),
-            },
-            "harrowing": {
-                "dagon": mk_tr(inf["harr_to_dagon"], "Enter Capricorn portal to Dagon Overlook", "arch_infernalsource_malebranche_portal_10", [116749], via="dagon"),
-                "vestibule": mk_tr(inf["harr_to_vest"], "Enter red Dagon portal up to Vestibule", "arch_infernalsource_malebranche_portal", [116741, 116743, 116744, 116751], via="vestibule"),
-                "disorder": mk_tr(inf["harr_to_vest"], "Enter red Dagon portal up to Vestibule", "arch_infernalsource_malebranche_portal", [116741, 116743, 116744, 116751], via="vestibule"),
-                "cellar": mk_tr(inf["harr_to_vest"], "Enter red Dagon portal up to Vestibule", "arch_infernalsource_malebranche_portal", [116741, 116743, 116744, 116751], via="vestibule"),
-                "surface": mk_tr(inf["harr_to_vest"], "Enter red Dagon portal up to Vestibule", "arch_infernalsource_malebranche_portal", [116741, 116743, 116744, 116751], via="vestibule"),
-            },
-            "dagon": {
-                "harrowing": mk_tr(inf["dagon_to_harr"], "Enter Capricorn portal up to The Harrowing", "arch_infernalsource_malebranche_portal_10", [116749], via="harrowing"),
-                "vestibule": mk_tr(inf["dagon_to_vest"], "Enter red Dagon portal up to Vestibule", "arch_infernalsource_malebranche_portal", [116748, 116750], via="vestibule"),
-                "disorder": mk_tr(inf["dagon_to_vest"], "Enter red Dagon portal up to Vestibule", "arch_infernalsource_malebranche_portal", [116748, 116750], via="vestibule"),
-                "cellar": mk_tr(inf["dagon_to_vest"], "Enter red Dagon portal up to Vestibule", "arch_infernalsource_malebranche_portal", [116748, 116750], via="vestibule"),
-                "surface": mk_tr(inf["dagon_to_vest"], "Enter red Dagon portal up to Vestibule", "arch_infernalsource_malebranche_portal", [116748, 116750], via="vestibule"),
-            },
-        },
+        "Infernal Source": expand_bfs_transitions(infernal_direct, infernal_direct_lift),
         "Stormguard Citadel": {
             "surface": {
                 "citadel": mk_tr(sg["portal_surface"], "Teleport via Stormguard portal", "arch_stormguard_entrance", [117129], dlg=["stormguard", "citadel", "keshik", "yes"], via="citadel"),
@@ -1211,6 +1269,10 @@ def main() -> int:
             elif "Memorial to Guthix" in loc_str:
                 site = "Memorial to Guthix"
         site = re.sub(r"\s*Dig Site$", "", site, flags=re.IGNORECASE).strip()
+        if site == "Moonrise":
+            cs = [(l, x - 704, z - 1792) if (l == 0 and 4305 <= x <= 4490 and 3390 <= z <= 3505) else (l, x, z) for (l, x, z) in cs]
+        elif normalize_key(raw_name) == "byzroth remains":
+            cs = [(l, x, z) for (l, x, z) in cs if not (l == 2 and 2588 <= x <= 2598 and 7410 <= z <= 7420)]
 
         key = normalize_key(raw_name)
         if key in hotspots_map:
@@ -1230,6 +1292,7 @@ def main() -> int:
             continue
         m = re.match(r"^Material cache \((.+)\)$", title, flags=re.IGNORECASE)
         mat_name = m.group(1).strip().lower() if m else title.lower()
+        cs = [(l, x - 704, z - 1792) if (l == 0 and 4305 <= x <= 4490 and 3390 <= z <= 3505) else (l, x, z) for (l, x, z) in cs]
         caches_map[mat_name] = cs
 
     trans_spec = build_transitions_spec(transitions_data)
