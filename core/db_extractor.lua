@@ -510,6 +510,8 @@ function DBExtractor.syncAll(Materials, Artefacts, Collections, Hotspots)
             col.minLevel = minArtLvl
         else
             local extra = Collections.EXTRAS and (Collections.EXTRAS[colName] or Collections.EXTRAS[Utils.normalizeName(colName)])
+            local hasExtraOneTime = (extra and extra.oneTimeReward ~= nil)
+            local hasExtraRecurring = (extra and extra.recurringReward ~= nil)
             table.insert(Collections.LIST, {
                 order           = #Collections.LIST + 1,
                 name            = colName,
@@ -518,8 +520,8 @@ function DBExtractor.syncAll(Materials, Artefacts, Collections, Hotspots)
                 level           = maxArtLvl,
                 minLevel        = minArtLvl,
                 collector       = resolvedCollector,
-                oneTimeReward   = oneTimeNote or "",
-                recurringReward = recurringText or "",
+                oneTimeReward   = hasExtraOneTime and extra.oneTimeReward or (oneTimeNote or ""),
+                recurringReward = hasExtraRecurring and extra.recurringReward or (recurringText or ""),
                 chronotes       = (extra and extra.chronotes) or "",
                 isRepeatable    = isRepeatable,
                 achievementId   = achId,
